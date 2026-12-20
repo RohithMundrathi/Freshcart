@@ -7,6 +7,11 @@ export const TRACKING = {
   empty: { title: 'Order not found', message: 'We couldn’t find this order. Check your orders list instead.', action: 'View orders' },
   mapLabel: 'Live map showing delivery partner approaching your address',
   mapCaption: 'Live · updated just now',
+  live: {
+    unavailable: 'Rider location unavailable',
+    updated: (s: number) => (s < 5 ? 'Updated just now' : s < 60 ? `Updated ${s} s ago` : `Updated ${Math.floor(s / 60)} min ago`),
+    away: (n: number) => `${n} min away`,
+  },
   /** Milliseconds between automatic status steps (demo). */
   advanceMs: 5000,
   eta: {

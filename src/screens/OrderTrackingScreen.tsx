@@ -13,6 +13,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
 import { LiveMap } from '../components/LiveMap';
+import { LiveRouteMap } from '../components/LiveRouteMap';
 import { LottieAnimation, type AnimationName } from '../components/LottieAnimation';
 import { OrderTimeline } from '../components/OrderTimeline';
 import { ProduceArt } from '../components/ProduceArt';
@@ -23,6 +24,9 @@ import { ApiError, api } from '../api/client';
 import { supabase } from '../api/supabase';
 import { AGENT, ORDER_STEPS } from '../data/catalog';
 import { TRACKING } from '../data/tracking';
+import { useDestination } from '../hooks/useDestination';
+import { useRiderLocation } from '../hooks/useRiderLocation';
+import { distanceMeters, etaMinutes } from '../models/geo';
 import { formatINR } from '../models/product';
 import { ROUTES } from '../navigation/routes';
 import { getProduct, useHydrated, useOrders, useToast, useUI, useUser, useUserStore } from '../state';
@@ -63,6 +67,11 @@ export default function OrderTrackingScreen() {
   const status = o?.status ?? 0;
   const oid = o?.id;
   const prev = useRef(status);
+  const addr = o ? (o.address ?? user.addresses.find((a) => a.id === o.addressId) ?? user.address) : undefined;
+  const live = !!supabase && status === 3;
+  const rider = useRiderLocation(o?.uuid, live);
+  const dest = useDestination(live ? o?.uuid : undefined, addr ? `${addr.line1}, ${addr.city}` : undefined);
+  const away = rider.position && dest ? etaMinutes(distanceMeters(rider.position, dest)) : null;
 
   // Demo (mock mode only): step the order forward every few seconds until it is delivered. With Supabase the status comes from the server.
   useEffect(() => {
@@ -105,7 +114,6 @@ export default function OrderTrackingScreen() {
   const cancelled = status < 0;
   const delivered = status === 4;
   const active = status >= 0 && status < 4;
-  const addr = o.address ?? user.addresses.find((a) => a.id === o.addressId) ?? user.address;
   const agent = o.rider ?? (supabase ? undefined : AGENT);
   const etas = [...(ui.raining ? TRACKING.eta.rain : TRACKING.eta.normal), TRACKING.eta.delivered];
   const times = TRACKING.times.map((tm, i) => (i <= status ? tm : ''));
@@ -120,7 +128,9 @@ export default function OrderTrackingScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {bar}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, space.s1_5) + space.s3 }}>
-        <LiveMap progress={Math.max(0, Math.min(1, status / 4))} caption={TRACKING.mapCaption} label={TRACKING.mapLabel} />
+        {live
+          ? <LiveRouteMap position={rider.position} destination={dest} stale={rider.stale} now={rider.now} progress={Math.max(0, Math.min(1, status / 4))} label={TRACKING.mapLabel} />
+          : <LiveMap progress={Math.max(0, Math.min(1, status / 4))} caption={TRACKING.mapCaption} label={TRACKING.mapLabel} />}
         <View style={{ ...side, paddingTop: space.s2, marginTop: -SPEC.cardOverlap, gap: space.s1_5 }}>
           <View style={[{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space.s2 }, shadow.md]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s1 }}>
@@ -130,6 +140,7 @@ export default function OrderTrackingScreen() {
                 <Text variant="titleLg" color={cancelled ? 'errorInk' : 'ink'} accessibilityLiveRegion="polite">
                   {cancelled ? TRACKING.labels.cancelled : delivered ? (o.deliveredAt || TRACKING.deliveredAtFallback) : etas[Math.max(0, status)]}
                 </Text>
+                {live && away != null && !rider.stale ? <Text variant="caption" color="brandInk">{TRACKING.live.away(away)}</Text> : null}
               </View>
               <Badge tone={delivered ? 'organic' : cancelled ? 'discount' : 'deal'}>{cancelled ? TRACKING.labels.cancelled : ORDER_STEPS[status]}</Badge>
             </View>

@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, api } from '../api/client';
 import { Button } from '../components/Button';
-import { GoogleButton } from '../components/GoogleButton';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
 import { Logo } from '../components/Logo';
@@ -29,18 +28,16 @@ const SPEC = {
   /** Gap above "Get OTP", and above "Verify & continue". */
   phoneButtonGap: 20,
   otpButtonGap: 24,
-  /** Vertical space around the "or" divider. */
-  dividerGap: 24,
 } as const;
 
 type Step = 'phone' | 'otp';
-type Busy = 'otp' | 'verify' | 'google' | null;
+type Busy = 'otp' | 'verify' | null;
 type OtpRequest = { requestId: string; expiresIn: number };
 
 const formatPhone = (p: string) => p.replace(/(\d{5})(\d{5})/, '$1 $2');
 
 /**
- * Phone number → one-time password, or Google. Validation problems (bad number, wrong code) show next to the field;
+ * Phone number → one-time password, sent on WhatsApp. Validation problems (bad number, wrong code) show next to the field;
  * network failures show a Toast. Signed in → Home.
  */
 export default function LoginScreen() {
@@ -103,7 +100,7 @@ export default function LoginScreen() {
       const r = await api.auth.sendOtp(phone);
       if (!mounted.current) return;
       setReq(r); setOtp(''); setStep('otp'); setTimer(SPEC.resendSeconds);
-      toast.show({ type: 'success', message: 'OTP sent', detail: `To +91 ${phone}.` });
+      toast.show({ type: 'success', message: 'OTP sent', detail: `Check WhatsApp on +91 ${phone}.` });
     } catch (e) { fail(e); }
     if (mounted.current) setBusy(null);
   };
@@ -114,19 +111,9 @@ export default function LoginScreen() {
     try {
       const r = await api.auth.verifyOtp(req.requestId, otp);
       user.login(r.user);
-      router.replace(ROUTES.home);
+      router.replace(r.user.role === 'rider' ? ROUTES.rider : ROUTES.home);
       const first = r.user.name.split(' ')[0];
       toast.show({ type: 'success', message: first ? `Welcome back, ${first}!` : 'Welcome to FreshKart!' });
-    } catch (e) { fail(e); if (mounted.current) setBusy(null); }
-  };
-
-  const google = async () => {
-    setBusy('google');
-    try {
-      const r = await api.auth.google();
-      if (!r) { if (mounted.current) setBusy(null); return; }
-      user.login(r.user);
-      router.replace(ROUTES.home);
     } catch (e) { fail(e); if (mounted.current) setBusy(null); }
   };
 
@@ -156,7 +143,7 @@ export default function LoginScreen() {
           <Reveal key="phone" duration={220} offset={0}>
             <Text variant="titleLg" accessibilityRole="header" style={{ marginBottom: space.s0_5 + space.s0_5 / 2 }}>Log in or sign up</Text>
             <Text color="inkMuted" style={{ marginBottom: space.s3 + space.s0_5 }}>
-              Enter your mobile number. We’ll send a one-time password to verify it.
+              Enter your mobile number. We’ll send a one-time password on WhatsApp to verify it.
             </Text>
             <TextField
               label="Mobile number"
@@ -172,19 +159,13 @@ export default function LoginScreen() {
               value={phone}
               onChangeText={(v) => { if (busy) return; setPhone(v.replace(/\D/g, '')); setErr(''); }}
               error={err}
-              help="Standard SMS rates may apply"
+              help="Use the number your WhatsApp is on"
               onSubmitEditing={() => { if (phoneReady && !busy) send(); }}
             />
             <PrimaryButton block size="lg" style={{ marginTop: space.s2 + space.s0_5 }} disabled={!phoneReady} loading={busy === 'otp'} onPress={send}>
               Get OTP
             </PrimaryButton>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1_5, marginVertical: SPEC.dividerGap }}>
-              <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-              <Text variant="caption" color="inkMuted">or</Text>
-              <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
-            </View>
-            <GoogleButton loading={busy === 'google'} disabled={busy === 'otp'} onPress={google} />
           </Reveal>
         ) : (
           <Reveal key="otp" duration={220} offset={space.s3} axis="x">

@@ -3,6 +3,7 @@ import { useRootNavigationState, useRouter } from 'expo-router';
 import { api } from '../api/client';
 import { supabase } from '../api/supabase';
 import { ROUTES } from '../navigation/routes';
+import { stopTracking } from '../services/riderTracking';
 import { useUserStore } from '../state';
 
 /**
@@ -25,6 +26,7 @@ export function useAuthSync() {
         return;
       }
       logout();
+      stopTracking().catch(() => undefined);
       if (event === 'SIGNED_OUT' && navReady.current) router.replace(ROUTES.login);
     });
     return () => data.subscription.unsubscribe();

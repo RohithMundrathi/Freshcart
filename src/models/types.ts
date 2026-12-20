@@ -27,7 +27,11 @@ export interface Order {
 export interface Notification { id: string; kind: string; title: string; body: string; time: string; read: boolean }
 export interface Review { id: string; name: string; rating: number; date: string; text: string }
 export interface Faq { id: string; topic: string; q: string; a: string }
-export interface UserProfile { name: string; phone: string; email: string; memberSince: string }
+/** `role` comes from the account (app_metadata.role); missing means customer, so older saved profiles still load. */
+export interface UserProfile { name: string; phone: string; email: string; memberSince: string; role?: 'customer' | 'rider' }
+
+/** A delivery a rider is out with (the `rider-deliveries` function). Money is rupees. */
+export interface Delivery { id: string; publicId: string; customer: string; phone: string; address: string; collect: number }
 export interface ProductQuery {
   q?: string; category?: string; organic?: boolean; inStock?: boolean; minDiscount?: number; maxPrice?: number; sort?: string;
 }

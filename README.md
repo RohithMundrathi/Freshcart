@@ -38,7 +38,7 @@ Load `tokens.css`, `components/bundle.css`, React 18 and `components/bundle.js`;
 
 FreshKart's own line icon set (`Icon`): 24px grid, 1.75px stroke (2.1 when active), round caps and joins, drawn in `currentColor`. 20px default, 22px in the nav and app bars, 16px inline. Only `heart-fill` and `star-fill` are solid. Icons accompany text; an icon-only button always gets an `aria-label`.
 
-Imagery is original flat produce illustration (`ProduceArt`, the **Produce** asset group) rather than photography, so every screen renders offline and consistently. Swap in real product photography later behind the same `ProduceArt` slot (square, centred, soft tinted tile). Third-party payment apps are shown as two-letter monogram tiles (GP, Pe) — replace them with the official marks only under those brands' guidelines. The "Continue with Google" button uses a plain G monogram; use Google's official sign-in button asset in production.
+Imagery is original flat produce illustration (`ProduceArt`, the **Produce** asset group) rather than photography, so every screen renders offline and consistently. Swap in real product photography later behind the same `ProduceArt` slot (square, centred, soft tinted tile). Third-party payment apps are shown as two-letter monogram tiles (GP, Pe) — replace them with the official marks only under those brands' guidelines.
 
 ## Components
 

@@ -83,7 +83,7 @@ export default function SplashScreen() {
     if (left.current) return;
     left.current = true;
     const { onboarded, loggedIn } = user;
-    router.replace(!onboarded ? ROUTES.onboarding : !loggedIn ? ROUTES.login : ROUTES.home);
+    router.replace(!onboarded ? ROUTES.onboarding : !loggedIn ? ROUTES.login : user.profile.role === 'rider' ? ROUTES.rider : ROUTES.home);
   }, [router, user]);
 
   // Minimum display time.

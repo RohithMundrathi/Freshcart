@@ -4,7 +4,7 @@ Supabase (Postgres, Auth, Edge Functions). Local dev with the Supabase CLI (inst
 
 ```
 supabase/
-  config.jsonc          CLI + local stack config (phone OTP via Twilio, Google sign-in)
+  config.jsonc          CLI + local stack config (phone OTP delivered on WhatsApp via the Send SMS hook)
   migrations/           timestamped SQL migrations: the only way the schema changes
   functions/
     _shared/            Supabase client, CORS, auth helpers, pricing (shared by every function)
@@ -66,7 +66,7 @@ Notes: order rows snapshot names, prices and address so later catalogue edits ne
 
 ## Edge Functions
 
-14 functions in `supabase/functions/`, documented with curl examples in `supabase/functions/README.md`. Each verifies the JWT (except the two self-authenticating ones), validates with zod and answers `{ code, message }` errors. All pricing is in `_shared/pricing.ts`.
+16 functions in `supabase/functions/`, documented with curl examples in `supabase/functions/README.md`. Each verifies the JWT (except the two self-authenticating ones), validates with zod and answers `{ code, message }` errors. All pricing is in `_shared/pricing.ts`.
 
 | Function | Who | What |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ Notes: order rows snapshot names, prices and address so later catalogue edits ne
 | `support-chat` | user | Stores the message, auto-replies through a swappable `ReplyProvider` |
 | `send-push` | database (shared secret) | Expo push for new notifications, honours `notif_prefs`, removes dead tokens |
 | `service-status` | admin | normal / rain / closed; rain notifies the area, leaving rain clears it |
+| `whatsapp-otp` | Auth (Send SMS hook) | Delivers the phone OTP as a WhatsApp authentication template; no JWT, the hook signature authenticates it |
 
 Order of events: the order SQL lives in migration `20261213120500_orders_ops.sql` (`place_order`, `cancel_order_tx`, `mark_order_paid`, `mark_order_refunded`, `advance_order`, `notify_rain`, `clear_rain_notifications`), callable by the service role only. `place_order` locks product rows in id order, re-checks stock and price, books the slot, redeems the coupon, snapshots address and items, clears the cart and inserts the order in one transaction. Tests: `supabase/tests/database/orders_ops.test.sql` (SQL) and `deno test -A` in `supabase/functions` (128 tests, no database needed).
 
@@ -111,6 +112,20 @@ Known gaps: unpaid online orders keep their stock until the payment fails or the
 | 16 | Shop Closed | `service_status`, `delivery_slots` | `delivery-slots` | `service_status` |
 
 Backend status per row: every table, RPC, function and realtime table above exists. Reads of `coupons` go through `coupons_public` (the table itself is admin-only). Only the catalog screens (4 search/home, 5, 6) are wired in the app so far; the rest still use mocks (see "App wiring" notes above). `profiles.onboarded` is added by `20261213120700_profiles_onboarded.sql`.
+
+## Live delivery tracking
+
+Built so Realtime messages are spent only when a customer is looking (Pro plan: 5M messages included, then $2.50 per million; connections are not the constraint, 10,000 are allowed). Migration `20261213121000_live_tracking.sql`.
+
+1. **Heartbeat.** The tracking screen calls `watch_order(order)` on open and every 30 s while visible; the server treats the order as watched for 45 s (`order_watch`, a table of its own so heartbeats never fire the `orders` publication).
+2. **Rider post.** The rider's phone posts to `rider-location` (plain HTTP, no WebSocket: iOS and Android suspend sockets in the background). The function answers `{ watched, arrived, nextMs }`. Watched: `nextMs` is 4 s and each position is broadcast on the private topic `order:<order id>` (event `loc`, REST `POST /realtime/v1/api/broadcast`). Not watched: `nextMs` is 20 s and nothing is broadcast. The phone follows `nextMs` (clamped to 4 to 60 s), so the server can slow every rider down in one place. A parked rider sends one liveness post a minute.
+3. **Checkpoint.** About every 30 s a post carries `checkpoint: true`: `update_rider_checkpoint` saves the position to `rider_locations` (one row per order; the first thing a customer sees, and the state after a reconnect; it refuses a second write inside 25 s) and runs the 50 m arrival check (`orders.dest_lat/dest_lng`, haversine `distance_m`, no PostGIS). Arrival inserts one `arrival` notification per order.
+4. **Destination.** Addresses have no coordinates, so the customer's phone geocodes the address and calls `set_order_destination` once (first report wins, only while the order is open, owner only).
+5. **Who may listen.** Topics are private. Policies on `realtime.messages` let a customer receive `order:<their order>` and admins receive any `order:*`; nobody can publish except the function (service role). Hardening: in the dashboard (Realtime Settings) turn off "Allow public access".
+
+Client side: `useRiderLocation` (private channel + heartbeat, paused in the background), `LiveRouteMap` (3.5 s glide, heading arrow), `src/services/riderTracking.ts` (background task) with its pacing rules in `src/models/trackingPace.ts` (`node --experimental-strip-types scripts/pace-check.js`). Cost shape: messages follow the share of time customers watch, not the number of riders out; Edge Function invocations follow `nextMs`.
+
+Not built (on purpose): switching transport by load. The 200-connection threshold is the Free plan's limit, not Pro's.
 
 ## Realtime and scheduled jobs
 
@@ -140,27 +155,32 @@ The CLI generated `supabase/config.jsonc` (not `config.toml`); same settings, JS
 - **Length is 6 digits.** Supabase phone OTPs are fixed at 6, so the app was changed from 4 to 6 (`SPEC.otpLength` in `LoginScreen`, `OtpInput` narrows its boxes to fit 360px). Mock mode accepts any 6 digits except `000000`.
 - **Resend after 30s:** `auth.sms.max_frequency = "30s"` (config) and `SPEC.resendSeconds = 30` (UI). Hosted: Authentication > Rate Limits, and the same 30s on the Phone provider.
 - **Expiry 300s:** the CLI config has no SMS OTP expiry key (only `auth.email.otp_expiry`). Set it in the hosted dashboard: Authentication > Sign In / Providers > Phone > *SMS OTP Expiry* = `300`. Locally the stack default applies.
-- **Provider:** Twilio is wired in `config.jsonc` through env (`SUPABASE_AUTH_SMS_TWILIO_*`). Dashboard: Sign In / Providers > Phone > enable, choose Twilio, paste Account SID, Auth Token, Message Service SID. **MSG91 is not a built-in Supabase provider.** To use it, switch off the Twilio block and add a Send SMS hook (`auth.hook.send_sms`) backed by an Edge Function that calls MSG91; that function is not written yet.
-- **Test numbers (local):** `auth.sms.test_otp` has `+91 99999 00001` and `+91 99999 00002`, code `123456`; no SMS is sent. Delete them before `supabase config push` and add them in the dashboard (Phone provider > Test Phone Numbers and OTPs) only for staging.
+- **Delivery: WhatsApp, not SMS.** Auth makes and verifies the 6-digit code as before (the app still calls `signInWithOtp` and `verifyOtp` with `type: 'sms'`); the **Send SMS auth hook** hands each code to the `whatsapp-otp` Edge Function, which sends it as a WhatsApp authentication template through Meta's Cloud API. No SMS provider is configured. Setup is below.
+- **Test numbers:** `auth.sms.test_otp` has `+91 90000 00001` (customer login) and `+91 90000 00002` (delivery partner login), code `123456` for both; no message is sent. Anyone who knows a test number and code can sign in as that account, so on a hosted project keep them only on staging, and remove them (dashboard: Phone provider > Test Phone Numbers and OTPs) before real customers use the project. The delivery partner account needs `app_metadata.role = rider` and a `riders` row with its `user_id`; the customer one is a plain user.
 
-### Google sign-in (native, `signInWithIdToken`)
+### WhatsApp OTP (the Send SMS hook)
 
-The app uses `@react-native-google-signin/google-signin` and `supabase.auth.signInWithIdToken({ provider: 'google', token })`. It needs a development or production build; Expo Go has no native module.
+`signInWithOtp({ phone })` makes Auth create a code and call the **Send SMS hook**. The hook is the `whatsapp-otp` function (`functions/_shared/whatsapp.ts`): it checks the hook's Standard Webhooks signature (`SEND_SMS_HOOK_SECRET`; stale, unsigned or tampered calls get 401), then posts the code to Meta as the approved template, in the body and in the template's code button as Meta requires. Failures come back as `{ error: { http_code, message } }`, which the app shows ("That number is not on WhatsApp.", "We could not send the WhatsApp code. Try again."). The code and the phone number are never logged.
 
-Create in Google Cloud Console (APIs & Services > Credentials), same project:
+Setup, once per environment:
 
-| Client ID | Used for |
-| --- | --- |
-| Web application | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (app) and first entry of `GOOGLE_CLIENT_IDS` (server). Its secret is `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`. This is the audience of the ID token. |
-| iOS (bundle id `com.freshkart.app`) | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, and its reversed form is the `iosUrlScheme` |
-| Android (package `com.freshkart.app` + SHA-1 of each signing key: debug, EAS, Play) | Not passed in code; Google checks package and SHA-1 against it. Add it to `GOOGLE_CLIENT_IDS` too. |
+1. **Meta:** a WhatsApp Business account with a sending number, and a system user token with `whatsapp_business_messaging`. Note the **phone number ID** (not the number).
+2. **Template:** create an authentication template and wait for approval:
+   ```
+   curl -X POST "https://graph.facebook.com/v27.0/<WABA_ID>/message_templates" -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" -d '{
+     "name": "freshkart_login_code", "language": "en_US", "category": "authentication", "message_send_ttl_seconds": 300,
+     "components": [
+       { "type": "body", "add_security_recommendation": true },
+       { "type": "footer", "code_expiration_minutes": 5 },
+       { "type": "buttons", "buttons": [{ "type": "otp", "otp_type": "COPY_CODE", "text": "Copy code" }] }
+     ] }'
+   ```
+3. **Secrets** (`supabase secrets set ...`): `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE` (default `en_US`), optional `WHATSAPP_GRAPH_VERSION` (default `v27.0`).
+4. **Deploy:** `npx supabase functions deploy whatsapp-otp --no-verify-jwt` (the signature is the authentication; `config.jsonc` has `verify_jwt: false` for it).
+5. **Hook:** dashboard > Authentication > Hooks > Send SMS > HTTPS, URL `https://<ref>.supabase.co/functions/v1/whatsapp-otp`, generate the secret, and set it as `SEND_SMS_HOOK_SECRET` (same value, `v1,whsec_...`). Also enable the Phone provider and set *SMS OTP Expiry* to 300. Do not `supabase config push` the local hook URI (`host.docker.internal`) to a hosted project.
+6. **Try it** with a number that is on WhatsApp.
 
-Steps:
-
-1. `supabase/.env.local`: `GOOGLE_CLIENT_IDS=<web>,<ios>,<android>` (web first) and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`.
-2. Hosted dashboard: Sign In / Providers > Google > enable, paste the same comma-separated client IDs and the web secret, turn on *Skip nonce checks* (the Google SDK does not expose the nonce).
-3. `app.json`: the `@react-native-google-signin/google-signin` plugin was added without options. Before an iOS build change it to `["@react-native-google-signin/google-signin", { "iosUrlScheme": "com.googleusercontent.apps.<ios-client-id>" }]`.
-4. Root `.env` (copy `.env.example`): the two `EXPO_PUBLIC_GOOGLE_*` ids.
+Not built: **zero-tap** (the code appearing in the app without leaving it). It is Android only and needs a native handshake with WhatsApp (Meta's OTP Android SDK, a broadcast receiver and a `zero_tap` template with the app's signing-key hash), which Expo does not give for free. The copy-code template above works on every phone; `OtpInput` already accepts a pasted code.
 
 ### Signup trigger
 
@@ -173,7 +193,7 @@ Steps:
 
 ## Secrets
 
-See `supabase/.env.example`: Razorpay key id, key secret and webhook secret; Expo access token; Twilio SMS keys; Google client ids and secret. `config.jsonc` reads them through `env(...)`.
+See `supabase/.env.example`: Razorpay key id, key secret and webhook secret; Expo access token; WhatsApp OTP (hook secret, access token, phone number ID, template name and language). `config.jsonc` reads them through `env(...)`.
 
 ## Security (RLS)
 

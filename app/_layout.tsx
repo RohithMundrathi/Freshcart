@@ -11,6 +11,8 @@ import { registerDevMenu } from '../src/dev/devMenu';
 import { useCartStore, useHydrated, useUserStore, useWishlistStore } from '../src/state';
 import { ToastHost } from '../src/components/ToastHost';
 import { FIGTREE_FONTS, ThemeProvider, useTheme } from '../src/theme';
+// Registers the background location task at app start; the OS can wake the app for it with no screen open.
+import '../src/services/riderTracking';
 
 SplashScreen.preventAutoHideAsync();
 

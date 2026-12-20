@@ -316,18 +316,11 @@
       // Keys are the phone number with country code and without the + prefix.
       // Remove before `supabase config push` (hosted projects keep test numbers for 10 years).
       "test_otp": {
-        "919999900001": "123456",
-        "919999900002": "123456"
+        "919000000001": "123456",
+        "919000000002": "123456"
       },
 
-      // Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
-      "twilio": {
-        "enabled": true,
-        "account_sid": "env(SUPABASE_AUTH_SMS_TWILIO_ACCOUNT_SID)",
-        "message_service_sid": "env(SUPABASE_AUTH_SMS_TWILIO_MESSAGE_SERVICE_SID)",
-        // DO NOT commit your Twilio auth token to git. Use environment variable substitution instead:
-        "auth_token": "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
-      }
+      // No SMS provider: the Send SMS hook below delivers every code on WhatsApp.
     },
 
     // Configure logged in session timeouts.
@@ -337,6 +330,17 @@
     //   // Force log out if the user has been inactive longer than the specified duration.
     //   "inactivity_timeout": "8h"
     // },
+
+    // Auth makes and verifies the phone OTP; this hook only delivers it, as a WhatsApp authentication template (functions/whatsapp-otp).
+    // The URI is for local dev. A hosted project sets it in the dashboard (Authentication > Hooks > Send SMS): do not `config push` this value.
+    "hook": {
+      "send_sms": {
+        "enabled": true,
+        "uri": "http://host.docker.internal:54321/functions/v1/whatsapp-otp",
+        // The hook signing secret (v1,whsec_...). The same value is the function's SEND_SMS_HOOK_SECRET.
+        "secrets": "env(SEND_SMS_HOOK_SECRET)"
+      }
+    },
 
     // This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
     // "hook": {
@@ -382,14 +386,6 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
-      "google": {
-        "enabled": true,
-        // Comma-separated web,android,ios client IDs; the app signs in with an ID token (native flow).
-        "client_id": "env(GOOGLE_CLIENT_IDS)",
-        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
-        // Required for native ID-token sign-in locally.
-        "skip_nonce_check": true
-      },
       "apple": {
         "enabled": false,
         "client_id": "",
@@ -463,7 +459,8 @@
   // These two authenticate themselves (webhook signature / shared secret), so the gateway must not demand a JWT.
   "functions": {
     "razorpay-webhook": { "verify_jwt": false },
-    "send-push": { "verify_jwt": false }
+    "send-push": { "verify_jwt": false },
+    "whatsapp-otp": { "verify_jwt": false }
   },
 
   "edge_runtime": {

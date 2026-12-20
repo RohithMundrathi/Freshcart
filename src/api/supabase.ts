@@ -17,7 +17,7 @@ export const supabase = url && anonKey
       storageKey: 'freshkart.session',
       persistSession: true,
       autoRefreshToken: true,
-      // No URL redirects in a native app: sign-in is OTP or a Google ID token.
+      // No URL redirects in a native app: sign-in is a phone OTP (delivered on WhatsApp).
       detectSessionInUrl: false,
     },
   })

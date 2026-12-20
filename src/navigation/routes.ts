@@ -6,6 +6,7 @@ export const ROUTES = {
   onboarding: '/onboarding',
   login: '/login',
   home: '/home',
+  rider: '/rider',
   categories: '/categories',
   cart: '/cart',
   orders: '/orders',

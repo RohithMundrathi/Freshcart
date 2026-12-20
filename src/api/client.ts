@@ -9,7 +9,7 @@ import { DETAILS } from '../data/details';
 import { HOME } from '../data/home';
 import { discountPct, toProduct, queryProducts } from '../models/product';
 import type {
-  Address, ArtName, Category, Coupon, HomeFeed, Order, PlacedOrder, Product, ProductDetail, ProductQuery, Review, ServerQuote, ServerSlots,
+  Address, ArtName, Category, Coupon, Delivery, HomeFeed, Order, PlacedOrder, Product, ProductDetail, ProductQuery, Review, ServerQuote, ServerSlots,
   Tint, Unit, UserProfile,
 } from '../models/types';
 import { supabase } from './supabase';
@@ -76,8 +76,25 @@ async function profileOf(u: User): Promise<UserProfile> {
     phone: u.phone ? `+${u.phone}` : '',
     email: u.email ?? '',
     memberSince: String(new Date(u.created_at).getFullYear()),
+    role: u.app_metadata?.role === 'rider' ? 'rider' : 'customer',
   };
 }
+
+export interface LocationAck { ok: boolean; watched: boolean; arrived: boolean; nextMs: number }
+
+interface DeliveryRow {
+  id: string; public_id: string; total_paise: number; payment_method: string; payment_status: string;
+  address: { name?: string; phone?: string; line1?: string; line2?: string; city?: string; pincode?: string } | null;
+}
+/** Cash on delivery still owed is what the rider collects; paid orders collect nothing. */
+const toDelivery = (r: DeliveryRow): Delivery => {
+  const a = r.address ?? {};
+  return {
+    id: r.id, publicId: r.public_id, customer: a.name ?? '', phone: a.phone ?? '',
+    address: [a.line1, a.line2, [a.city, a.pincode].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+    collect: r.payment_status === 'cod_due' ? Math.round(r.total_paise / 100) : 0,
+  };
+};
 
 /** Picks the live call when a baseUrl is configured, otherwise the mock. */
 const route = <T>(live: () => Promise<T>, fake: () => Promise<T>) => (isLive() ? live() : fake());
@@ -318,26 +335,26 @@ export const api = {
       if (error || !data.user) throw authError(error, 'Incorrect OTP. Try again.');
       return { user: await profileOf(data.user) };
     },
-    /** `null` when the person closes the Google sheet. */
-    google: async (): Promise<{ user: UserProfile } | null> => {
-      if (!supabase) return mock(() => ({ user: db.USER }), 800);
-      // Loaded on demand: the native module only exists in a development/production build, not Expo Go.
-      const { GoogleSignin } = await import('@react-native-google-signin/google-signin');
-      GoogleSignin.configure({
-        webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-        iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-      });
-      await GoogleSignin.hasPlayServices();
-      const res = await GoogleSignin.signIn();
-      if (res.type !== 'success') return null;
-      if (!res.data.idToken) throw new ApiError('Google didn’t return a sign-in token. Try again.', 'network');
-      const { data, error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: res.data.idToken });
-      if (error || !data.user) throw authError(error, 'Couldn’t sign in with Google. Try again.');
-      return { user: await profileOf(data.user) };
-    },
     signOut: async () => { await supabase?.auth.signOut(); },
     /** Profile shown in the app for a Supabase user (profiles row is created by the signup trigger). */
     profile: (user: User) => profileOf(user),
+  },
+  /** The delivery partner's side. Live mode only: in mock mode nobody is a rider. */
+  rider: {
+    /** Orders assigned to this rider that are out for delivery. */
+    deliveries: async (): Promise<Delivery[]> => {
+      if (!supabase) return [];
+      const r = await callFn<{ deliveries: DeliveryRow[] }>('rider-deliveries', {});
+      return r.deliveries.map(toDelivery);
+    },
+    /**
+     * One position fix for one active delivery. `checkpoint` asks the server to save it and run the arrival check.
+     * The answer paces the rider: `watched` says a customer is looking, `nextMs` is how soon to send the next fix.
+     */
+    sendLocation: (orderId: string, fix: { lat: number; lng: number; heading?: number | null; speed?: number | null }, checkpoint: boolean) =>
+      callFn<LocationAck>('rider-location', { order_id: orderId, ...fix, checkpoint }),
+    /** Riders may only take an order they carry from out for delivery to delivered. */
+    markDelivered: (orderId: string) => callFn<{ status: string }>('update-order-status', { order_id: orderId }),
   },
   cart: {
     /** The cart priced by the server (live mode only). */
@@ -403,6 +420,12 @@ export const api = {
       ),
     verifyPayment: (orderId: string, p: { razorpay_payment_id: string; razorpay_signature: string }) =>
       callFn<{ payment_status: string }>('verify-payment', { order_id: orderId, ...p }),
+    /** The tracking screen is open: the rider publishes live positions while this heartbeat is fresh (about 45 s). */
+    heartbeat: async (orderId: string): Promise<void> => { if (supabase) await supabase.rpc('watch_order', { p_order: orderId }); },
+    /** The customer's phone geocoded the address; the server uses it for the arrival check. First report wins. */
+    setDestination: async (orderId: string, lat: number, lng: number): Promise<void> => {
+      if (supabase) await supabase.rpc('set_order_destination', { p_order: orderId, p_lat: lat, p_lng: lng });
+    },
     /** Cancels an order that has not been packed (used to release an order whose payment was abandoned). */
     cancel: (orderId: string, reason: string) => callFn<{ status: string }>('cancel-order', { order_id: orderId, reason }),
     invoice: (id: string) => mock(() => ({ url: `#invoice-${id}` }), 600),
