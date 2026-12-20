@@ -1,0 +1,20 @@
+// Copy and sample choices for the Home screen (shop.jsx · HomeScreen).
+
+export type RecTab = 'best' | 'arrival' | 'deal';
+
+export const HOME = {
+  eta: '18 min',
+  greeting: { day: 'Good Morning', night: 'Good Evening' },
+  tagline: { normal: 'What’s cooking today?', rain: 'Rainy day? We’ll bring the veggies to you.', closed: 'Plan tomorrow’s basket tonight.' },
+  trending: ['Tomato', 'Spinach', 'Broccoli'],
+  promo: { badge: 'Today only', title: 'Farm Fresh Vegetables', lead: 'Up to', offer: '30% OFF', action: 'Shop Now' },
+  recommended: [
+    { value: 'best', label: 'Best Sellers' },
+    { value: 'arrival', label: 'Fresh Arrivals' },
+    { value: 'deal', label: 'Today’s Deals' },
+  ] as { value: RecTab; label: string }[],
+  /** Frequently-bought-together bundle: product ids and the rupees knocked off the sum. */
+  bundle: { ids: ['tomato', 'onion', 'coriander'], discount: 10 },
+  empty: { title: 'Our shelves are empty right now', message: 'Fresh stock is on its way. Check back in a moment.' },
+  error: { title: 'We couldn’t load the shelves', message: 'Check your connection and try again.' },
+} as const;
