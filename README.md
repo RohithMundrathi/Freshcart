@@ -62,3 +62,10 @@ The bundle is built from `components/src/`, layered so the UI never touches samp
 | Sample data | `src/data/catalog.js`, `src/data/art.js` | products, categories, coupons, slots, orders, notifications; produce art |
 
 Rules for building screens: compose existing widgets before writing new UI; read and change state only through the hooks; fetch only through `api`; put new copy and data in `data/`, never inline in a widget.
+
+## Admin web app
+
+`freshkart-admin/` is the staff console (Next.js 15, Supabase). It has its own `package.json`, `CLAUDE.md` and env file; the mobile app's `tsconfig.json` and Metro config ignore it.
+
+- Run: `cd freshkart-admin && npm install && npm run dev` (copy `.env.example` to `.env.local` first).
+- Deploy: on Vercel set **Root Directory** to `freshkart-admin` and add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.

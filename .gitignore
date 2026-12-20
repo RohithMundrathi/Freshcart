@@ -21,3 +21,7 @@ play-service-account.json
 *.mobileprovision
 .env*.local
 .env
+
+# Admin web app build output
+.next/
+*.tsbuildinfo

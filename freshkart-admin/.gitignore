@@ -1,0 +1,10 @@
+node_modules
+.next
+.env*.local
+.env
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
+# Supabase CLI cache (created when generating types from this folder)
+supabase/

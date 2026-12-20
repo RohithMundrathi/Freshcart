@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import './tokens.generated.css';
+@import './fk-bundle.css';
+
+body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); }
