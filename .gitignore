@@ -25,3 +25,5 @@ play-service-account.json
 # Admin web app build output
 .next/
 *.tsbuildinfo
+*.png
+

@@ -3,7 +3,7 @@
 // selectors in each store file (useCartQty, useIsWished, …) in hot list items to avoid re-renders.
 import { useMemo } from 'react';
 import { useCartStore } from './cart';
-import { cartTotals } from './selectors';
+import { cartTotals, getProduct } from './selectors';
 import { useOrdersStore } from './orders';
 import { useUIStore } from './ui';
 import { useUserStore } from './user';
@@ -13,6 +13,8 @@ export function useCart() {
   const store = useCartStore();
   const service = useUIStore((s) => s.service);
   const { items, saved, coupon } = store;
+  // Totals skip products the cache hasn't loaded yet; recompute once it has them (see useCartProducts).
+  const known = Object.keys(items).filter((id) => getProduct(id)).length;
   return useMemo(() => ({
     items, saved, coupon,
     totals: cartTotals(items, coupon, service),
@@ -20,11 +22,12 @@ export function useCart() {
     add: store.add,
     set: store.set,
     remove: store.remove,
+    swap: store.swap,
     saveForLater: store.saveForLater,
     moveToCart: store.moveToCart,
     applyCoupon: store.applyCoupon,
     clear: store.clear,
-  }), [items, saved, coupon, service, store.add, store.set, store.remove, store.saveForLater, store.moveToCart, store.applyCoupon, store.clear]);
+  }), [items, saved, coupon, service, known, store.add, store.set, store.remove, store.swap, store.saveForLater, store.moveToCart, store.applyCoupon, store.clear]);
 }
 
 export function useWishlist() {
@@ -51,6 +54,7 @@ export function useUI() {
   return useMemo(() => ({
     themeMode: ui.themeMode,
     service: ui.service,
+    instant: ui.instant,
     toasts: ui.toasts,
     notifications: ui.notifications,
     prefs: ui.prefs,

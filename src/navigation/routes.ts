@@ -12,13 +12,20 @@ export const ROUTES = {
   orders: '/orders',
   profile: '/profile',
   product: (id: string) => ({ pathname: '/product/[id]', params: { id } }) as const,
-  checkout: '/checkout',
-  /** Checkout scrolled to the address picker. */
-  checkoutAddress: { pathname: '/checkout', params: { focus: 'address' } } as const,
+  /** Checkout is part of the Cart tab; `/checkout` (old deep links) redirects there. */
+  checkout: '/cart',
+  /** The cart with the address picker open. */
+  checkoutAddress: { pathname: '/cart', params: { focus: 'address' } } as const,
+  /** Coupon list opened from the cart's Savings corner. */
+  coupons: '/coupons',
   /** The Categories tab with a search, category, sort or the filter sheet preselected. */
   listing: (params: { q?: string; category?: string; sort?: string; openFilters?: '1' }) => ({ pathname: '/categories', params }) as const,
   /** `fresh` marks an order that was just placed (the tracking screen celebrates it). */
   tracking: (id: string, fresh?: boolean) => ({ pathname: '/tracking/[id]', params: fresh ? { id, fresh: '1' } : { id } }) as const,
+  /** Bill and delivery summary of a delivered or cancelled order. */
+  orderSummary: (id: string) => ({ pathname: '/order/[id]/summary', params: { id } }) as const,
+  /** Rate a delivered order; `delivery` shows only the delivery partner section. */
+  rateOrder: (id: string, focus?: 'delivery') => ({ pathname: '/order/[id]/rate', params: focus ? { id, focus } : { id } }) as const,
   /** Shown after checkout; `preorder` makes the title "Pre-order confirmed!". */
   orderPlaced: (id: string, preorder?: boolean) => ({ pathname: '/order-placed/[id]', params: preorder ? { id, preorder: '1' } : { id } }) as const,
   wishlist: '/wishlist',

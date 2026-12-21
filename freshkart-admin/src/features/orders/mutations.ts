@@ -8,7 +8,7 @@ type Result = { public_id: string; status: string };
 const NEXT: Record<string, string> = { placed: 'confirmed', confirmed: 'packed', packed: 'out_for_delivery', out_for_delivery: 'delivered' };
 
 /** Everything an order change can move: the board, KPIs, refund queue, rider board and the sidebar badges. */
-const AFFECTED = [['orders'], ['dashboard'], ['refund-orders'], ['rider-board'], ['nav-status'], ['slot-load']];
+const AFFECTED = [['orders'], ['dashboard'], ['refund-orders'], ['rider-board'], ['nav-status'], ['slot-load'], ['item-refunds']];
 
 function useOrderWrite<V>(fn: string, body: (v: V) => Record<string, unknown>) {
   const qc = useQueryClient();
@@ -37,4 +37,17 @@ export function useAdvanceOrder() {
 export function useCancelOrder() {
   const { settle, mutationFn } = useOrderWrite<{ orderId: string; reason?: string }>('cancel-order', (v) => ({ order_id: v.orderId, reason: v.reason }));
   return useMutation({ mutationFn, onSuccess: settle });
+}
+
+export type ItemRefundResult = { amount_paise: number; destination: 'original' | 'wallet'; item_name: string; public_id: string };
+
+/** Not optimistic: refund-item moves money (wallet or Razorpay) and decides the amount and destination itself. */
+export function useRefundItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { orderItemId: string; qty: number; reason: string }) =>
+      callFunction<ItemRefundResult>('refund-item', { order_item_id: v.orderItemId, qty: v.qty, reason: v.reason }),
+    // A Razorpay failure still leaves a 'failed' row to show, so refresh either way.
+    onSettled: () => Promise.all(AFFECTED.map((queryKey) => qc.invalidateQueries({ queryKey }))),
+  });
 }

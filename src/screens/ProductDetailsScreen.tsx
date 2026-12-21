@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Share, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { DiscountBadge } from '../components/DiscountBadge';
 import { EmptyState } from '../components/EmptyState';
@@ -17,11 +16,13 @@ import { SectionHeader } from '../components/SectionHeader';
 import { Skeleton } from '../components/Skeleton';
 import { Text } from '../components/Text';
 import { DETAILS } from '../data/details';
+import { useDeliveryEta } from '../hooks/useDeliveryEta';
 import { useProduct } from '../hooks/useProduct';
 import { discountPct, formatINR, stockState, stockText, unitLabel } from '../models/product';
 import type { Product } from '../models/types';
 import { ROUTES } from '../navigation/routes';
-import { useCart, useToast, useWishlist } from '../state';
+import { api } from '../api/client';
+import { useCart, useToast, useUser, useWishlist } from '../state';
 import { FONT_FAMILY, useTheme, type ColorName } from '../theme';
 import { ProductTile } from './parts/ProductTile';
 
@@ -30,10 +31,10 @@ const SPEC = { relatedCardWidth: 156, scoreFont: 36, barHeight: 6, barLabel: 8, 
 
 const STOCK_COLOR: Record<'in' | 'low' | 'out', ColorName> = { in: 'brandStrong', low: 'accentInk', out: 'errorInk' };
 
-/** Product details: hero carousel, price and savings, stock, origin, quality promise, reviews with tap-to-rate, related shelf and a sticky buy footer. */
+/** Product details: hero carousel, price and savings, stock, origin, quality promise, rating summary with tap-to-rate, related shelf and a sticky buy footer. */
 export default function ProductDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { status, product, reviews, related, histogram, reload } = useProduct(id ?? '');
+  const { status, product, related, histogram, reload } = useProduct(id ?? '');
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, space } = useTheme();
@@ -54,7 +55,7 @@ export default function ProductDetailsScreen() {
       </View>
     );
   }
-  return <Details key={product.id} p={product} reviews={reviews} related={related} histogram={histogram} onBack={back} />;
+  return <Details key={product.id} p={product} related={related} histogram={histogram} onBack={back} />;
 }
 
 function Loading({ onBack }: { onBack: () => void }) {
@@ -99,13 +100,15 @@ function InfoCard({ icon, tone, label, value }: { icon: IconName; tone: 'brand' 
   );
 }
 
-function Details({ p, reviews, related, histogram, onBack }: { p: Product; reviews: ReturnType<typeof useProduct>['reviews']; related: Product[]; histogram: number[]; onBack: () => void }) {
+function Details({ p, related, histogram, onBack }: { p: Product; related: Product[]; histogram: number[]; onBack: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, space, radius } = useTheme();
   const cart = useCart();
   const wish = useWishlist();
   const toast = useToast();
+  const eta = useDeliveryEta();
+  const user = useUser();
 
   const inCart = cart.qty(p.id);
   const [qty, setQty] = useState(inCart || 1);
@@ -126,7 +129,7 @@ function Details({ p, reviews, related, histogram, onBack }: { p: Product; revie
   const addToCart = () => { commit(); if (inCart) toast.show({ type: 'success', message: DETAILS.cartUpdated(qty, p.name) }); };
   const buyNow = () => { commit(); router.push(ROUTES.checkout); };
   const share = async () => {
-    try { await Share.share(DETAILS.share(p)); } catch { toast.show({ type: 'error', message: DETAILS.shareFailed }); }
+    try { await Share.share(DETAILS.share(p, eta)); } catch { toast.show({ type: 'error', message: DETAILS.shareFailed }); }
   };
 
   const gutter = space.s2;
@@ -161,8 +164,8 @@ function Details({ p, reviews, related, histogram, onBack }: { p: Product; revie
           </View>
           <Text variant="titleLg" accessibilityRole="header">{p.name}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1, marginTop: space.s0_5 + space.s0_5 / 2 }}>
-            <Rating value={p.rating} stars size={14} />
-            <Text variant="bodySm" color="inkMuted">{`${p.reviews.toLocaleString('en-IN')} ratings`}</Text>
+            {p.reviews > 0 ? <Rating value={p.rating} stars size={14} /> : null}
+            <Text variant="bodySm" color="inkMuted">{p.reviews > 0 ? DETAILS.ratings(p.reviews) : DETAILS.noRatings}</Text>
           </View>
           <View style={{ marginTop: space.s2 }}>
             <PriceTag price={p.price} mrp={p.mrp} unit={unit} size="lg" />
@@ -182,7 +185,7 @@ function Details({ p, reviews, related, histogram, onBack }: { p: Product; revie
 
         <View style={{ ...side, flexDirection: 'row', gap: space.s1_5 - space.s0_5 / 2, paddingVertical: space.s2 }}>
           <InfoCard icon="pin" tone="brand" label={DETAILS.origin} value={p.origin} />
-          <InfoCard icon="clock" tone="accent" label={DETAILS.delivery.label} value={DETAILS.delivery.value} />
+          <InfoCard icon="clock" tone="accent" label={DETAILS.delivery.label} value={DETAILS.delivery.value(eta)} />
         </View>
 
         <View style={side}>
@@ -208,11 +211,17 @@ function Details({ p, reviews, related, histogram, onBack }: { p: Product; revie
         {/* Reviews */}
         <View style={{ ...side, marginTop: space.s3 }}>
           <Text variant="title" accessibilityRole="header" style={{ marginBottom: space.s1_5 }}>{DETAILS.reviewsTitle}</Text>
+          {p.reviews === 0 ? (
+            <View style={{ ...card, padding: space.s2, gap: space.s0_5 }}>
+              <Text variant="label">{DETAILS.noRatings}</Text>
+              <Text variant="bodySm" color="inkMuted">{DETAILS.noRatingsHint}</Text>
+            </View>
+          ) : (
           <View style={{ ...card, padding: space.s2, flexDirection: 'row', alignItems: 'center', gap: space.s2 }}>
             <View style={{ alignItems: 'center' }}>
               <Text style={{ fontFamily: FONT_FAMILY['800'], fontSize: SPEC.scoreFont, lineHeight: SPEC.scoreFont + space.s0_5, fontVariant: ['tabular-nums'] }}>{p.rating.toFixed(1)}</Text>
               <Rating value={p.rating} stars size={12} />
-              <Text variant="caption" color="inkMuted" style={{ marginTop: space.s0_5 }}>{`${p.reviews.toLocaleString('en-IN')} ratings`}</Text>
+              <Text variant="caption" color="inkMuted" style={{ marginTop: space.s0_5 }}>{DETAILS.ratings(p.reviews)}</Text>
             </View>
             <View style={{ flex: 1, gap: space.s0_5 }}>
               {histogram.map((pct, i) => (
@@ -226,26 +235,20 @@ function Details({ p, reviews, related, histogram, onBack }: { p: Product; revie
               ))}
             </View>
           </View>
+          )}
           <View style={{ ...card, marginTop: space.s1_5 - space.s0_5 / 2, paddingLeft: space.s2, paddingRight: space.s1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text variant="label" style={{ flexShrink: 1 }}>{myRating ? DETAILS.rated : DETAILS.rateTitle}</Text>
             <Rating
               value={myRating} size={24} label={`Rate ${p.name}`}
-              onChange={(n) => { setMyRating(n); toast.show({ type: 'success', message: DETAILS.ratedToast }); }}
+              onChange={(n) => {
+                const before = myRating;
+                setMyRating(n); // optimistic; the server only accepts it once this product was delivered to them
+                api.reviews.submit(p.id, n, user.profile.name)
+                  .then(() => toast.show({ type: 'success', message: DETAILS.ratedToast }))
+                  .catch((e) => { setMyRating(before); toast.show({ type: 'error', message: DETAILS.rateFailed, detail: e instanceof Error ? e.message : undefined }); });
+              }}
             />
           </View>
-          {reviews.map((r) => (
-            <View key={r.id} style={{ paddingVertical: space.s1_5 + space.s0_5 / 2, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1_5 - space.s0_5 / 2 }}>
-                <Avatar name={r.name} size={32} />
-                <View style={{ flex: 1 }}>
-                  <Text variant="label">{r.name}</Text>
-                  <Rating value={r.rating} stars size={11} />
-                </View>
-                <Text variant="caption" color="inkMuted">{r.date}</Text>
-              </View>
-              <Text variant="bodySm" style={{ marginTop: space.s1 }}>{r.text}</Text>
-            </View>
-          ))}
         </View>
 
         {related.length ? (

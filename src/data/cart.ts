@@ -1,6 +1,10 @@
 // Copy for the Cart screen (orders.jsx · CartScreen).
+import { formatINR } from '../models/product';
 
 export const CART = {
+  priceChanged: (name: string, from: number, to: number) => `${name} is now ${formatINR(to)} (was ${formatINR(from)}).`,
+  /** Cart lines dropped because their product was deleted from the catalogue. */
+  gone: (names: string[]) => names.length ? `Removed from your cart, no longer sold: ${names.join(', ')}.` : 'An item that is no longer sold was removed from your cart.',
   title: 'My cart',
   clear: 'Clear',
   skeletons: 3,
@@ -13,10 +17,10 @@ export const CART = {
   billTitle: 'Bill details',
   bill: {
     itemTotal: 'Item total', mrp: (v: string) => `MRP ${v}`, coupon: 'Coupon discount', delivery: 'Delivery fee', free: 'FREE',
-    handling: 'Handling charge', rain: 'Rain fee', rainNote: '100% goes to your delivery partner', toPay: 'To pay',
+    handling: 'Handling charge', wallet: 'Wallet', rain: 'Rain fee', rainNote: '100% goes to your delivery partner', toPay: 'To pay',
     saving: (v: string) => `You’re saving ${v} on this order`,
   },
-  saved: (n: number) => `Saved for later (${n})`,
+  savedForLater: (n: number) => `Saved for later (${n})`,
   moveToCart: 'Move to cart',
   totalLabel: 'Total',
   checkout: 'Checkout',
@@ -26,4 +30,23 @@ export const CART = {
   couponApplied: (code: string) => ({ message: `${code} applied` }),
   couponFailed: 'Coupon not applied',
   couponNetwork: 'Couldn’t check the coupon',
+  /** The merged cart + checkout screen. */
+  deliverTo: 'Deliver to',
+  pickAddress: 'Choose an address',
+  addressLine: (tag: string, area: string) => `${tag} · ${area}`,
+  saved: (v: string) => `${v} saved`,
+  savedDetail: 'On MRP, delivery and coupons',
+  pack: (name: string, pack: string) => `${name}, pack size ${pack}. Change pack size`,
+  packOption: (pack: string, soldOut: boolean) => (soldOut ? `${pack} · Sold out` : pack),
+  packSoldOut: (name: string, pack: string) => `${name} ${pack} is sold out`,
+  suggestions: 'Goes well with your cart',
+  savingsCorner: 'Savings corner',
+  applyCoupon: 'Apply coupon',
+  viewCoupons: (n: number) => `${n} offer${n === 1 ? '' : 's'} for you`,
+  couponSaving: (v: string) => `You save ${v}`,
+  delivery: { title: 'Delivery', instant: 'Instant', later: 'Later', instantOff: 'Instant delivery isn’t available right now. Pick a time under Later.' },
+  // Not "To pay": Android clipped that card title to "To" (same string as the bill's total line, measured once).
+  toPay: 'Bill summary',
+  payUsing: 'Pay using',
+  payWith: 'Choose how to pay',
 } as const;

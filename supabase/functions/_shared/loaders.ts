@@ -14,7 +14,7 @@ async function one<T>(q: PromiseLike<{ data: T | null; error: { message: string 
 }
 
 export async function loadShopStatus(admin: Db): Promise<ShopStatus> {
-  return one(admin.from('service_status').select('mode, opens_at, closes_at, last_order_at, rain_area, rain_delay, message').single(), 'service_status');
+  return one(admin.from('service_status').select('mode, opens_at, closes_at, last_order_at, rain_area, rain_delay, message, instant_enabled, instant_min_minutes, instant_max_minutes').single(), 'service_status');
 }
 
 /** The user's cart priced with the current settings and, if given, a coupon. This is what cart-quote, validate-coupon and place-order share. */

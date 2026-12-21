@@ -13,10 +13,12 @@ export interface BillRowProps {
   tone?: 'brand';
   /** Small note under the label ("MRP ₹120"). */
   sub?: string;
+  /** Struck-through amount before the value: what a waived fee would have been. */
+  was?: string;
 }
 
-/** One line of a bill: muted label (with optional note) on the left, tabular amount on the right. */
-export function BillRow({ label, value, strong, tone, sub }: BillRowProps) {
+/** One line of a bill: muted label (with optional note) on the left, tabular amount (optionally after a struck-through one) on the right. */
+export function BillRow({ label, value, strong, tone, sub, was }: BillRowProps) {
   const { space, type } = useTheme();
   const valueColor: ColorName = tone === 'brand' ? 'brand' : 'ink';
   const font = { fontFamily: strong ? FONT_FAMILY['800'] : FONT_FAMILY['500'], fontSize: strong ? type.subtitle.fontSize + 1 : type.label.fontSize };
@@ -26,7 +28,10 @@ export function BillRow({ label, value, strong, tone, sub }: BillRowProps) {
         {typeof label === 'string' ? <Text color={strong ? 'ink' : 'inkMuted'} style={font}>{label}</Text> : label}
         {sub ? <Text variant="caption" color="inkMuted">{sub}</Text> : null}
       </View>
-      <Text color={valueColor} style={{ ...font, fontVariant: ['tabular-nums'] }}>{value}</Text>
+      <Text color={valueColor} style={{ ...font, fontVariant: ['tabular-nums'] }}>
+        {was ? <Text color="inkSubtle" style={{ ...font, textDecorationLine: 'line-through' }}>{`${was} `}</Text> : null}
+        {value}
+      </Text>
     </View>
   );
 }

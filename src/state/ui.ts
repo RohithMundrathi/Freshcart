@@ -20,11 +20,17 @@ interface UIState {
   /** 'system' follows the OS; 'light' / 'dark' is a manual override. */
   themeMode: ThemeMode;
   service: ServiceMode;
+  /** Instant delivery window from the server (minutes), or null when it is off or there is no server. */
+  instant: { min: number; max: number } | null;
   toasts: Toast[];
   notifications: Notification[];
   prefs: Record<NotifPref, boolean>;
+  /** Bumped when product numbers change on the server (a rating): shelves refetch. */
+  catalogVersion: number;
+  bumpCatalog: () => void;
   setThemeMode: (mode: ThemeMode) => void;
   setService: (service: ServiceMode) => void;
+  setInstant: (instant: { min: number; max: number } | null) => void;
   showToast: (toast: Omit<Toast, 'id'>) => void;
   dismissToast: (id: number) => void;
   markRead: (id: string | 'all') => void;
@@ -36,11 +42,15 @@ let toastSeq = 0;
 export const useUIStore = create<UIState>((set, get) => ({
   themeMode: 'system',
   service: 'normal',
+  instant: null,
   toasts: [],
   notifications: NOTIFICATIONS,
   prefs: { orders: true, offers: true, arrivals: false },
+  catalogVersion: 0,
+  bumpCatalog: () => set((s) => ({ catalogVersion: s.catalogVersion + 1 })),
   setThemeMode: (themeMode) => set({ themeMode }),
   setService: (service) => set({ service }),
+  setInstant: (instant) => set({ instant }),
   showToast: (toast) => {
     const id = ++toastSeq;
     set((s) => ({ toasts: [...s.toasts.slice(-2), { id, ...toast }] }));

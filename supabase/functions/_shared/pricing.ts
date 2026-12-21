@@ -108,6 +108,8 @@ export interface Quote {
   total_paise: number;
   savings_paise: number;
   free_delivery: boolean;
+  /** The delivery fee that free delivery saved (0 when delivery is charged or the cart is empty). */
+  delivery_waived_paise: number;
   /** How much more to add for free delivery (0 once reached or with a free-delivery coupon). */
   amount_to_free_delivery_paise: number;
   coupon: { code: string; title: string; detail: string; type: CouponRule['type']; discount_paise: number; free_delivery: boolean } | null;
@@ -178,6 +180,7 @@ export function computeQuote({ lines, coupon, settings, mode, now }: QuoteInput)
     total_paise: total,
     savings_paise: mrpTotal - subtotal + discount,
     free_delivery: freeDelivery,
+    delivery_waived_paise: freeDelivery ? settings.delivery_fee_paise : 0,
     amount_to_free_delivery_paise: couponFreeDelivery ? 0 : Math.max(0, settings.free_above_paise - subtotal),
     coupon: couponOut,
     coupon_error: couponError,

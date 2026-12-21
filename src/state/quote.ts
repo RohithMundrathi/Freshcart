@@ -8,10 +8,12 @@ interface QuoteState {
   status: 'idle' | 'loading' | 'ready' | 'error';
   quote: ServerQuote | null;
   error: string;
-  set: (p: Partial<Pick<QuoteState, 'key' | 'status' | 'quote' | 'error'>>) => void;
+  /** Prices that changed since the person last saw them (from the latest quote). Informational: they don't block checkout. */
+  notices: string[];
+  set: (p: Partial<Pick<QuoteState, 'key' | 'status' | 'quote' | 'error' | 'notices'>>) => void;
 }
 
 export const useQuoteStore = create<QuoteState>((set) => ({
-  key: '', status: 'idle', quote: null, error: '',
+  key: '', status: 'idle', quote: null, error: '', notices: [],
   set: (p) => set(p),
 }));

@@ -12,6 +12,31 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "13.0.5"
   }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       addresses: {
@@ -64,6 +89,7 @@ export type Database = {
           handling_fee_paise: number
           id: boolean
           rain_fee_paise: number
+          signup_credit_paise: number
         }
         ComputedFields: never
         Insert: {
@@ -72,6 +98,7 @@ export type Database = {
           handling_fee_paise?: number
           id?: boolean
           rain_fee_paise?: number
+          signup_credit_paise?: number
         }
         Update: {
           delivery_fee_paise?: number
@@ -79,6 +106,7 @@ export type Database = {
           handling_fee_paise?: number
           id?: boolean
           rain_fee_paise?: number
+          signup_credit_paise?: number
         }
         Relationships: []
       }
@@ -326,6 +354,107 @@ export type Database = {
         }
         Relationships: []
       }
+      order_item_feedback: {
+        Row: {
+          created_at: string
+          liked: boolean
+          order_id: string
+          product_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          liked: boolean
+          order_id: string
+          product_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          liked?: boolean
+          order_id?: string
+          product_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_item_feedback_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_item_feedback_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_item_refunds: {
+        Row: {
+          amount_paise: number
+          created_at: string
+          created_by: string | null
+          destination: string
+          id: string
+          order_id: string
+          order_item_id: string
+          processed_at: string | null
+          qty: number
+          razorpay_refund_id: string | null
+          reason: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_paise: number
+          created_at?: string
+          created_by?: string | null
+          destination: string
+          id?: string
+          order_id: string
+          order_item_id: string
+          processed_at?: string | null
+          qty: number
+          razorpay_refund_id?: string | null
+          reason: string
+          status?: string
+        }
+        Update: {
+          amount_paise?: number
+          created_at?: string
+          created_by?: string | null
+          destination?: string
+          id?: string
+          order_id?: string
+          order_item_id?: string
+          processed_at?: string | null
+          qty?: number
+          razorpay_refund_id?: string | null
+          reason?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_item_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_item_refunds_order_item_id_fkey"
+            columns: ["order_item_id"]
+            isOneToOne: false
+            referencedRelation: "order_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_items: {
         Row: {
           id: string
@@ -372,13 +501,87 @@ export type Database = {
           },
         ]
       }
+      order_ratings: {
+        Row: {
+          comment: string | null
+          created_at: string
+          order_id: string
+          order_rating: number | null
+          rider_id: string | null
+          rider_rating: number | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          order_id: string
+          order_rating?: number | null
+          rider_id?: string | null
+          rider_rating?: number | null
+          user_id: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          order_id?: string
+          order_rating?: number | null
+          rider_id?: string | null
+          rider_rating?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_ratings_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_ratings_rider_id_fkey"
+            columns: ["rider_id"]
+            isOneToOne: false
+            referencedRelation: "riders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_watch: {
+        Row: {
+          order_id: string
+          watched_until: string
+        }
+        ComputedFields: never
+        Insert: {
+          order_id: string
+          watched_until: string
+        }
+        Update: {
+          order_id?: string
+          watched_until?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_watch_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           address: NonNullable<Json>
+          arrived_notified_at: string | null
           cancel_reason: string | null
           coupon_code: string | null
           delivered_at: string | null
+          delivery_fee_waived_paise: number
           delivery_paise: number
+          dest_lat: number | null
+          dest_lng: number | null
           discount_paise: number
           handling_paise: number
           id: string
@@ -386,13 +589,17 @@ export type Database = {
           invoice_path: string | null
           is_preorder: boolean
           mrp_total_paise: number
+          order_number: number
           payment_method: string
           payment_status: string
           placed_at: string
+          promised_by: string | null
           public_id: string
           rain_paise: number
           razorpay_order_id: string | null
           razorpay_payment_id: string | null
+          razorpay_refund_id: string | null
+          refund_error: string | null
           rider_id: string | null
           slot_date: string
           slot_id: string | null
@@ -402,14 +609,19 @@ export type Database = {
           subtotal_paise: number
           total_paise: number
           user_id: string
+          wallet_paise: number
         }
         ComputedFields: never
         Insert: {
           address: NonNullable<Json>
+          arrived_notified_at?: string | null
           cancel_reason?: string | null
           coupon_code?: string | null
           delivered_at?: string | null
+          delivery_fee_waived_paise?: number
           delivery_paise?: number
+          dest_lat?: number | null
+          dest_lng?: number | null
           discount_paise?: number
           handling_paise?: number
           id?: string
@@ -417,13 +629,17 @@ export type Database = {
           invoice_path?: string | null
           is_preorder?: boolean
           mrp_total_paise?: number
+          order_number?: number
           payment_method: string
           payment_status?: string
           placed_at?: string
+          promised_by?: string | null
           public_id?: string
           rain_paise?: number
           razorpay_order_id?: string | null
           razorpay_payment_id?: string | null
+          razorpay_refund_id?: string | null
+          refund_error?: string | null
           rider_id?: string | null
           slot_date: string
           slot_id?: string | null
@@ -433,13 +649,18 @@ export type Database = {
           subtotal_paise: number
           total_paise: number
           user_id: string
+          wallet_paise?: number
         }
         Update: {
           address?: NonNullable<Json>
+          arrived_notified_at?: string | null
           cancel_reason?: string | null
           coupon_code?: string | null
           delivered_at?: string | null
+          delivery_fee_waived_paise?: number
           delivery_paise?: number
+          dest_lat?: number | null
+          dest_lng?: number | null
           discount_paise?: number
           handling_paise?: number
           id?: string
@@ -447,13 +668,17 @@ export type Database = {
           invoice_path?: string | null
           is_preorder?: boolean
           mrp_total_paise?: number
+          order_number?: number
           payment_method?: string
           payment_status?: string
           placed_at?: string
+          promised_by?: string | null
           public_id?: string
           rain_paise?: number
           razorpay_order_id?: string | null
           razorpay_payment_id?: string | null
+          razorpay_refund_id?: string | null
+          refund_error?: string | null
           rider_id?: string | null
           slot_date?: string
           slot_id?: string | null
@@ -463,6 +688,7 @@ export type Database = {
           subtotal_paise?: number
           total_paise?: number
           user_id?: string
+          wallet_paise?: number
         }
         Relationships: [
           {
@@ -733,6 +959,7 @@ export type Database = {
           name: string
           phone: string | null
           rating: number
+          rating_count: number
           user_id: string | null
           vehicle: string | null
         }
@@ -743,6 +970,7 @@ export type Database = {
           name: string
           phone?: string | null
           rating?: number
+          rating_count?: number
           user_id?: string | null
           vehicle?: string | null
         }
@@ -752,6 +980,7 @@ export type Database = {
           name?: string
           phone?: string | null
           rating?: number
+          rating_count?: number
           user_id?: string | null
           vehicle?: string | null
         }
@@ -764,6 +993,9 @@ export type Database = {
           closes_at: string
           id: boolean
           in_hours: boolean | null
+          instant_enabled: boolean
+          instant_max_minutes: number
+          instant_min_minutes: number
           last_order_at: string
           latitude: number | null
           longitude: number | null
@@ -782,6 +1014,9 @@ export type Database = {
           closes_at?: string
           id?: boolean
           in_hours?: boolean | null
+          instant_enabled?: boolean
+          instant_max_minutes?: number
+          instant_min_minutes?: number
           last_order_at?: string
           latitude?: number | null
           longitude?: number | null
@@ -799,6 +1034,9 @@ export type Database = {
           closes_at?: string
           id?: boolean
           in_hours?: boolean | null
+          instant_enabled?: boolean
+          instant_max_minutes?: number
+          instant_min_minutes?: number
           last_order_at?: string
           latitude?: number | null
           longitude?: number | null
@@ -877,6 +1115,42 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "support_threads_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wallet_transactions: {
+        Row: {
+          amount_paise: number
+          created_at: string
+          id: string
+          order_id: string | null
+          reason: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_paise: number
+          created_at?: string
+          id?: string
+          order_id?: string | null
+          reason: string
+          user_id: string
+        }
+        Update: {
+          amount_paise?: number
+          created_at?: string
+          id?: string
+          order_id?: string | null
+          reason?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_transactions_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
@@ -982,6 +1256,10 @@ export type Database = {
           role: string
           user_id: string
         }[]
+      }
+      distance_m: {
+        Args: { lat1: number; lat2: number; lng1: number; lng2: number }
+        Returns: number
       }
       expire_unpaid_orders: { Args: { p_minutes?: number }; Returns: number }
       find_matches_for_tenant: {
@@ -1112,6 +1390,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      refund_order_item_tx: {
+        Args: {
+          p_admin: string
+          p_item: string
+          p_qty: number
+          p_reason: string
+        }
+        Returns: Json
+      }
       search_products: {
         Args: {
           category_slug?: string
@@ -1140,10 +1427,18 @@ export type Database = {
           unit: string
         }[]
       }
+      set_order_destination: {
+        Args: { p_lat: number; p_lng: number; p_order: string }
+        Returns: undefined
+      }
       sync_service_mode: { Args: Record<PropertyKey, never>; Returns: string }
       update_matching_config: {
         Args: { p_key: string; p_user_id?: string; p_value: number }
         Returns: undefined
+      }
+      update_rider_checkpoint: {
+        Args: { p_lat: number; p_lng: number; p_order: string }
+        Returns: Json
       }
       upsert_agent_session: {
         Args: {
@@ -1167,6 +1462,8 @@ export type Database = {
           tenant_id: string
         }[]
       }
+      wallet_balance: { Args: Record<PropertyKey, never>; Returns: number }
+      watch_order: { Args: { p_order: string }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never
@@ -1295,6 +1592,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {},
   },

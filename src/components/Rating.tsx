@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
+import { DETAILS } from '../data/details';
 import { FONT_FAMILY, useTheme } from '../theme';
 import { Icon } from './Icon';
 import { Text } from './Text';
@@ -48,6 +49,8 @@ export function Rating({ value, count, size = 14, stars, onChange, label }: Rati
     );
   }
 
+  // Ratings are real reviews only: a product nobody has rated yet says "New", not "★ 0.0 (0)".
+  if (count === 0) return <Text variant="caption" color="brandStrong" style={{ fontFamily: FONT_FAMILY['600'] }}>{DETAILS.newProduct}</Text>;
   const countText = count == null ? '' : `(${count >= 1000 ? `${(count / 1000).toFixed(1)}k` : count})`;
   return (
     <View

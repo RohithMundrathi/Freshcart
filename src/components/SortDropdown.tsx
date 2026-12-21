@@ -3,7 +3,7 @@ import { Modal, Platform, Pressable, View, useWindowDimensions } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SORT_OPTIONS } from '../models/product';
 import { FONT_FAMILY, useTheme } from '../theme';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
 /** Menu width and gap below the button (web spec). */
@@ -15,13 +15,17 @@ export interface SortDropdownProps {
   value: string;
   onChange: (value: string) => void;
   options?: SortOption[];
+  /** Leading icon; null hides it (the cart's pack-size pill). */
+  icon?: IconName | null;
+  /** Screen-reader name of the pill, given the current label. */
+  a11yLabel?: (current: string) => string;
 }
 
 /**
  * Pill showing the current sort; opens a menu with a check on the active one. The menu is drawn in a Modal, anchored
  * under the pill, so it can overlap the list and still receive touches on Android.
  */
-export function SortDropdown({ value, onChange, options = SORT_OPTIONS }: SortDropdownProps) {
+export function SortDropdown({ value, onChange, options = SORT_OPTIONS, icon = 'sliders', a11yLabel = (c) => `Sort by ${c}` }: SortDropdownProps) {
   const { colors, space, radius, size, shadow } = useTheme();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -35,20 +39,20 @@ export function SortDropdown({ value, onChange, options = SORT_OPTIONS }: SortDr
   return (
     <>
       <Pressable
-        ref={button} accessibilityRole="button" accessibilityLabel={`Sort by ${cur.label}`} accessibilityState={{ expanded: !!anchor }} onPress={open}
+        ref={button} accessibilityRole="button" accessibilityLabel={a11yLabel(cur.label)} accessibilityState={{ expanded: !!anchor }} onPress={open}
         hitSlop={(size.touchMin - size.controlHSm) / 2}
         style={{
           height: size.controlHSm, paddingHorizontal: space.s1_5, borderRadius: radius.full, borderWidth: 1, borderColor: colors.border,
           backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: space.s0_5 + space.s0_5 / 2,
         }}
       >
-        <Icon name="sliders" size={16} />
+        {icon ? <Icon name={icon} size={16} /> : null}
         <Text variant="label" numberOfLines={1} style={{ fontFamily: FONT_FAMILY['600'] }}>{cur.label}</Text>
         <Icon name={anchor ? 'chev-up' : 'chev-down'} size={16} />
       </Pressable>
 
       <Modal visible={!!anchor} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setAnchor(null)}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close sort menu" onPress={() => setAnchor(null)} style={{ flex: 1 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={() => setAnchor(null)} style={{ flex: 1 }}>
           {anchor ? (
             <View
               accessibilityRole="menu"

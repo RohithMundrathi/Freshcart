@@ -11,6 +11,8 @@ export interface SlotsView {
   failed: boolean;
   dates: DeliveryDay[];
   slots: Slot[];
+  /** Instant delivery (today only, shown before the scheduled slots) when the server offers it; null in mock mode. */
+  instant: Slot | null;
   /** Set with Supabase: the server says which slots are passed, full or closed. Unset: the selector judges by the local clock. */
   unavailable?: (dateId: string, slotId: string) => boolean;
   /** No same-day delivery right now, so orders are pre-orders. */
@@ -45,21 +47,25 @@ export function useDeliverySlots(): SlotsView {
     if (!live) {
       const hour = slotClock(ui.closed);
       return {
-        loading: false, failed: false, dates: upcomingDates(DAYS), slots: SLOTS, closed: ui.closed,
+        loading: false, failed: false, dates: upcomingDates(DAYS), slots: SLOTS, instant: null, closed: ui.closed,
         first: { dateId: ui.closed ? 'd1' : 'd0', slotId: (ui.closed ? 's1' : defaultSlot(SLOTS, 0, hour)) ?? '' },
         dateString: () => undefined, reload,
       };
     }
-    if (!data) return { loading: !failed, failed, dates: upcomingDates(DAYS), slots: [], closed: ui.closed, first: null, dateString: () => undefined, reload };
+    if (!data) return { loading: !failed, failed, dates: upcomingDates(DAYS), slots: [], instant: null, closed: ui.closed, first: null, dateString: () => undefined, reload };
     const dates = data.days.map((d, i) => dayFromIso(d.date, i, d.label));
     const idx = (dateId: string) => dates.findIndex((d) => d.id === dateId);
     const f = data.first_available;
+    const instant = data.instant ? { id: data.instant.id, label: data.instant.label, note: data.instant.note, cutoff: 0 } : null;
     return {
       loading: false, failed: false, dates,
       slots: (data.days[0]?.slots ?? []).map((s): Slot => ({ id: s.id, label: s.label, note: s.note ?? '', cutoff: 0 })),
-      unavailable: (dateId, slotId) => data.days[idx(dateId)]?.slots.find((s) => s.id === slotId)?.available === false,
+      instant,
+      // Instant is for today only.
+      unavailable: (dateId, slotId) => (instant && slotId === instant.id ? dateId !== 'd0' : data.days[idx(dateId)]?.slots.find((s) => s.id === slotId)?.available === false),
       closed: !data.shop_open,
-      first: f ? { dateId: `d${data.days.findIndex((d) => d.date === f.date)}`, slotId: f.slot_id } : null,
+      // Offered instant is preselected: it is why the admin switched it on.
+      first: instant ? { dateId: 'd0', slotId: instant.id } : f ? { dateId: `d${data.days.findIndex((d) => d.date === f.date)}`, slotId: f.slot_id } : null,
       dateString: (dateId) => data.days[idx(dateId)]?.date,
       reload,
     };

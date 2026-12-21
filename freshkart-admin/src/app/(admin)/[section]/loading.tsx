@@ -1,5 +1,6 @@
-import { Skeleton } from '@/ui/fk';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
+import { VStack } from '@astryxdesign/core/VStack';
 
 export default function Loading() {
-  return <div aria-busy="true"><Skeleton variant="line" count={6} /></div>;
+  return <VStack gap={1.5} aria-busy="true">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} height={16} index={i} />)}</VStack>;
 }

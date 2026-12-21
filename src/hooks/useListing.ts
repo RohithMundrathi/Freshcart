@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { api } from '../api/client';
 import type { Filters } from '../models/filters';
 import { toQuery } from '../models/filters';
@@ -32,6 +33,16 @@ export function useListing(q: string, filters: Filters) {
     );
     return () => { live = false; };
   }, [q, filters, nonce, toast, reload]);
+
+  // Coming back to the tab re-checks quietly (no Skeleton), so products hidden or restored by the admin meanwhile update.
+  const args = useRef({ q, filters }); args.current = { q, filters };
+  const seen = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (!seen.current) { seen.current = true; return; }
+    let live = true;
+    api.catalog.products(toQuery(args.current.filters, args.current.q)).then((r) => { if (live) setItems(r); }, () => undefined);
+    return () => { live = false; };
+  }, []));
 
   return { items, failed, reload };
 }

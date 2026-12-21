@@ -1,0 +1,51 @@
+{
+  "name": "freshkart",
+  "like": "neutral",
+  "mode": "both",
+  "settings": [
+    {
+      "thing": "accent",
+      "value": "#16845b",
+      "source": "dial"
+    },
+    {
+      "thing": "danger",
+      "value": "#e45858",
+      "source": "dial"
+    },
+    {
+      "thing": "info",
+      "value": "#2f6fd0",
+      "source": "dial"
+    },
+    {
+      "thing": "success",
+      "value": "#16845b",
+      "source": "dial"
+    },
+    {
+      "thing": "--color-background-body",
+      "value": "#f8faf8",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "--color-background-body",
+      "value": "#0e1311",
+      "source": "token",
+      "mode": "dark"
+    },
+    {
+      "thing": "neutral",
+      "value": "#4a5650",
+      "source": "dial"
+    },
+    {
+      "thing": "warning",
+      "value": "#b7791f",
+      "source": "dial"
+    }
+  ],
+  "lifted": [],
+  "palette": "2935971454d2543ed019b355a1df725749c63a173b35714d524664107ea7c60d"
+}

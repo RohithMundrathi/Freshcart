@@ -1,7 +1,17 @@
 'use client';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Pagination } from '@astryxdesign/core/Pagination';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
+import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from '@astryxdesign/core/Table';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
+import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/20/solid';
 import { flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel, useReactTable, type ColumnDef, type RowSelectionState, type SortingState } from '@tanstack/react-table';
 import { useEffect, useState } from 'react';
-import { Button, EmptyState, Icon, Skeleton } from '@/ui/fk';
 
 type Props<T> = {
   columns: ColumnDef<T, any>[];
@@ -18,7 +28,7 @@ type Props<T> = {
   onRowClick?: (row: T) => void;
 };
 
-/** Sticky header, click-to-sort, pagination, optional row select, and loading / empty / error states. Scrolls sideways on a phone. */
+/** Click-to-sort headers, pagination, optional row select, and loading / empty / error states, on the Astryx Table. */
 export function DataTable<T>({ columns, data, getRowId, loading, error, onRetry, emptyTitle = 'Nothing here yet', emptyMessage = 'Rows will show up here.', pageSize = 10, selectable, onSelectionChange, onRowClick }: Props<T>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [selection, setSelection] = useState<RowSelectionState>({});
@@ -26,8 +36,8 @@ export function DataTable<T>({ columns, data, getRowId, loading, error, onRetry,
   const cols: ColumnDef<T, any>[] = selectable
     ? [{
         id: 'select',
-        header: ({ table }) => <input type="checkbox" aria-label="Select all rows on this page" checked={table.getIsAllPageRowsSelected()} onChange={table.getToggleAllPageRowsSelectedHandler()} className="size-s2 accent-brand" />,
-        cell: ({ row }) => <input type="checkbox" aria-label="Select row" checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} onClick={(e) => e.stopPropagation()} className="size-s2 accent-brand" />,
+        header: ({ table }) => <CheckboxInput label="Select all rows on this page" isLabelHidden value={table.getIsAllPageRowsSelected()} onChange={(v) => table.toggleAllPageRowsSelected(v)} />,
+        cell: ({ row }) => <CheckboxInput label="Select row" isLabelHidden value={row.getIsSelected()} onChange={(v) => row.toggleSelected(v)} />,
         enableSorting: false,
       }, ...columns]
     : columns;
@@ -43,54 +53,48 @@ export function DataTable<T>({ columns, data, getRowId, loading, error, onRetry,
     onSelectionChange?.(table.getSelectedRowModel().rows.map((r) => r.original));
   }, [selection]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error) return <EmptyState art="basket" icon="alert" title="We could not load this" message={error} action={onRetry ? 'Try again' : undefined} onAction={onRetry} />;
-  if (!loading && data.length === 0) return <EmptyState art="basket" title={emptyTitle} message={emptyMessage} />;
+  if (error) return <EmptyState title="We could not load this" description={error} actions={onRetry ? <Button label="Try again" onClick={onRetry} /> : undefined} />;
+  if (!loading && data.length === 0) return <EmptyState title={emptyTitle} description={emptyMessage} />;
 
   return (
-    <div className="rounded-lg border border-border bg-surface shadow-sm">
-      <div className="max-h-[60vh] overflow-auto">
-        <table className="w-full min-w-[640px] border-collapse text-body-sm">
-          <thead className="sticky top-0 z-10 bg-surface-sunken text-left text-label text-ink-muted">
+    <Card padding={0}>
+      <VStack gap={0}>
+        <Table hasHover={!!onRowClick}>
+          <TableHeader>
             {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id}>
+              <TableRow key={hg.id}>
                 {hg.headers.map((h) => {
                   const dir = h.column.getIsSorted();
+                  const head = flexRender(h.column.columnDef.header, h.getContext());
                   return (
-                    <th key={h.id} scope="col" aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined} className="whitespace-nowrap px-s2 py-s1-5">
+                    <TableHeaderCell key={h.id} aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}>
                       {h.column.getCanSort() ? (
-                        <button type="button" onClick={h.column.getToggleSortingHandler()} className="inline-flex min-h-touch-min items-center gap-s0-5">
-                          {flexRender(h.column.columnDef.header, h.getContext())}
-                          <Icon name={dir === 'asc' ? 'chev-up' : dir === 'desc' ? 'chev-down' : 'chev-down'} size={14} style={{ opacity: dir ? 1 : 0.35 }} />
-                        </button>
-                      ) : flexRender(h.column.columnDef.header, h.getContext())}
-                    </th>
+                        <Button variant="ghost" size="sm" label={typeof h.column.columnDef.header === 'string' ? h.column.columnDef.header : h.column.id} onClick={h.column.getToggleSortingHandler()}
+                          icon={dir === 'asc' ? <ChevronUpIcon width={14} height={14} /> : <ChevronDownIcon width={14} height={14} />} />
+                      ) : head}
+                    </TableHeaderCell>
                   );
                 })}
-              </tr>
+              </TableRow>
             ))}
-          </thead>
-          <tbody>
+          </TableHeader>
+          <TableBody>
             {loading
               ? Array.from({ length: 5 }, (_, i) => (
-                  <tr key={i} className="border-t border-border"><td colSpan={cols.length} className="px-s2 py-s1-5"><Skeleton variant="line" /></td></tr>
+                  <TableRow key={i}>{cols.map((_, j) => <TableCell key={j}><Skeleton height={16} index={i} /></TableCell>)}</TableRow>
                 ))
               : table.getRowModel().rows.map((row) => (
-                  <tr key={row.id} onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                    className={`border-t border-border ${onRowClick ? 'cursor-pointer hover:bg-surface-sunken' : ''} ${row.getIsSelected() ? 'bg-brand-subtle' : ''}`}>
-                    {row.getVisibleCells().map((c) => <td key={c.id} className="px-s2 py-s1-5 align-middle">{flexRender(c.column.columnDef.cell, c.getContext())}</td>)}
-                  </tr>
+                  <TableRow key={row.id} onClick={onRowClick ? () => onRowClick(row.original) : undefined}>
+                    {row.getVisibleCells().map((c) => <TableCell key={c.id}>{flexRender(c.column.columnDef.cell, c.getContext())}</TableCell>)}
+                  </TableRow>
                 ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex items-center justify-between gap-s1 border-t border-border px-s2 py-s1 text-caption text-ink-muted">
-        <span>{loading ? 'Loading' : `${data.length} row${data.length === 1 ? '' : 's'}${selectable ? `, ${Object.keys(selection).length} selected` : ''}`}</span>
-        <span className="flex items-center gap-s1">
-          <Button variant="ghost" size="sm" icon="chev-left" ariaLabel="Previous page" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()} />
-          <span className="tabular-nums">Page {table.getState().pagination.pageIndex + 1} of {Math.max(1, table.getPageCount())}</span>
-          <Button variant="ghost" size="sm" icon="chev-right" ariaLabel="Next page" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()} />
-        </span>
-      </div>
-    </div>
+          </TableBody>
+        </Table>
+        <HStack gap={1} padding={2} vAlign="center" hAlign="between" wrap="wrap">
+          <Text type="supporting">{loading ? 'Loading' : `${data.length} row${data.length === 1 ? '' : 's'}${selectable ? `, ${Object.keys(selection).length} selected` : ''}`}</Text>
+          <Pagination page={table.getState().pagination.pageIndex + 1} onChange={(p) => table.setPageIndex(p - 1)} totalItems={data.length} pageSize={pageSize} variant="compact" />
+        </HStack>
+      </VStack>
+    </Card>
   );
 }

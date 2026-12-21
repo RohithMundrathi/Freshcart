@@ -13,6 +13,8 @@ interface CartState {
   add: (id: string, qty?: number) => void;
   set: (id: string, qty: number) => void;
   remove: (id: string) => void;
+  /** Pack change: `to` takes `from`'s place and quantity (added to any `to` already in the cart). */
+  swap: (from: string, to: string) => void;
   saveForLater: (id: string) => void;
   moveToCart: (id: string) => void;
   applyCoupon: (coupon: Coupon | null) => void;
@@ -38,6 +40,16 @@ export const useCartStore = create<CartState>()(
       },
       set: (id, qty) => set((s) => ({ items: qty <= 0 ? without(s.items, id) : { ...s.items, [id]: qty } })),
       remove: (id) => set((s) => ({ items: without(s.items, id) })),
+      swap: (from, to) => set((s) => {
+        if (from === to || !s.items[from]) return s;
+        const items: Record<string, number> = {};
+        // Rebuilt in order so the line stays where it was.
+        for (const [id, q] of Object.entries(s.items)) {
+          if (id === from) items[to] = q + (s.items[to] || 0);
+          else if (id !== to) items[id] = q;
+        }
+        return { items };
+      }),
       saveForLater: (id) => {
         set((s) => ({ items: without(s.items, id), saved: [...new Set([id, ...s.saved])] }));
         useUIStore.getState().showToast({ type: 'info', message: 'Saved for later' });

@@ -4,10 +4,22 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { LockClosedIcon } from '@heroicons/react/24/outline';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Code } from '@astryxdesign/core/Code';
+import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Link } from '@astryxdesign/core/Link';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
 import { roleFromClaims } from '@/lib/rbac';
 import { createClient } from '@/lib/supabase/browser';
 import { NOT_CONNECTED, NotConnectedNote } from '@/ui/admin/NotConnected';
-import { Button, Icon, Skeleton, TextField } from '@/ui/fk';
 
 const schema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
@@ -18,6 +30,7 @@ const codeSchema = z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.');
 
 const NETWORK = 'We could not reach the server. Try again in a moment.';
 const down = (status?: number) => !!status && status >= 500;
+const fieldError = (message?: string) => (message ? { type: 'error' as const, message } : undefined);
 
 type Step = 'checking' | 'credentials' | 'verify' | 'enroll';
 type Enroll = { qr: string; secret: string };
@@ -106,52 +119,62 @@ export function LoginForm({ next, linkError }: { next: string; linkError?: boole
   const heading = step === 'enroll' ? 'Set up two-step sign-in' : step === 'verify' ? 'Two-step verification' : 'Sign in';
   const sub = step === 'enroll' ? 'Scan the code with an authenticator app, then enter the 6-digit code it shows.'
     : step === 'verify' ? 'Enter the 6-digit code from your authenticator app.' : 'Use your FreshKart work account.';
+  const errorBanner = error && <Banner status="error" title={error} role="alert" />;
 
   return (
-    <div className="flex w-full max-w-sm flex-col gap-s2">
-      <div>
-        <h2 className="text-title-lg">{heading}</h2>
-        <p className="mt-s0-5 text-body text-ink-muted">{sub}</p>
-      </div>
+    <VStack gap={2} width="100%" maxWidth={384}>
+      <VStack gap={0.5}>
+        <Heading level={2}>{heading}</Heading>
+        <Text color="secondary">{sub}</Text>
+      </VStack>
 
-      {step === 'checking' && <Skeleton variant="line" count={3} />}
+      {step === 'checking' && <VStack gap={1}>{[0, 1, 2].map((i) => <Skeleton key={i} height={20} index={i} />)}</VStack>}
 
       {(step === 'verify' || step === 'enroll') && (
-        <div className="flex flex-col gap-s1-5">
+        <VStack gap={1.5}>
           {enroll && step === 'enroll' && (
-            <div className="flex flex-col items-center gap-s1 rounded-lg border border-border bg-surface p-s2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={enroll.qr} alt="QR code for your authenticator app" width={176} height={176} className="rounded-md bg-surface" />
-              <p className="text-caption text-ink-muted">Cannot scan it? Enter this key instead:</p>
-              <code className="break-all text-center text-body-sm font-semibold">{enroll.secret}</code>
-            </div>
+            <Card>
+              <VStack gap={1} hAlign="center">
+                {/* Astryx has no plain Image component (Thumbnail is a small file tile), and the QR must render at full size to scan. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={enroll.qr} alt="QR code for your authenticator app" width={176} height={176} />
+                <Text type="supporting">Cannot scan it? Enter this key instead:</Text>
+                <Text weight="semibold" justify="center" wordBreak="break-all"><Code size="inherit">{enroll.secret}</Code></Text>
+              </VStack>
+            </Card>
           )}
-          <TextField label="6-digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" autoFocus
-            value={code} onChange={(v: string) => !busy && setCode(v.replace(/\D/g, ''))} onEnter={verify} error={codeError} />
-          <Button block size="lg" loading={busy} onClick={verify}>{step === 'enroll' ? 'Turn on and sign in' : 'Verify and sign in'}</Button>
-          <button type="button" className="fk-link self-center" onClick={restart}>Use a different account</button>
-        </div>
+          <TextInput label="6-digit code" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" hasAutoFocus
+            value={code} onChange={(v) => { if (!busy) setCode(v.replace(/\D/g, '').slice(0, 6)); }} onEnter={verify} status={fieldError(codeError)} />
+          <Button variant="primary" size="lg" width="100%" isLoading={busy} onClick={verify} label={step === 'enroll' ? 'Turn on and sign in' : 'Verify and sign in'} />
+          <HStack hAlign="center"><Link onClick={restart}>Use a different account</Link></HStack>
+        </VStack>
       )}
 
       {step === 'credentials' && (
-        <form onSubmit={submit} noValidate className="flex flex-col gap-s1-5">
-          <Controller name="email" control={control} render={({ field }) => (
-            <TextField label="Work email" type="email" autoComplete="username" inputMode="email" value={field.value} onChange={field.onChange} error={errors.email?.message} />
-          )} />
-          <Controller name="password" control={control} render={({ field }) => (
-            <TextField label="Password" type="password" autoComplete="current-password" value={field.value} onChange={field.onChange} error={errors.password?.message} />
-          )} />
-          {error && <p role="alert" className="text-body-sm text-error-ink">{error}</p>}
-          {info && <p role="status" className="rounded-md bg-brand-subtle p-s1-5 text-body-sm text-brand-ink">{info}</p>}
-          <Button type="submit" block size="lg" loading={isSubmitting}>Continue</Button>
-          <Button variant="secondary" block size="lg" loading={busy} onClick={sendLink}>Email me a sign-in link</Button>
-          {/* A reset needs its own "choose a new password" page and an allow-listed redirect, which do not exist yet. */}
-          <Button variant="ghost" block disabled title={NOT_CONNECTED}>Forgot password</Button>
-          <NotConnectedNote what="Password reset" />
+        // Astryx has no Form component (FormLayout is layout only), so the native <form> owns submit.
+        <form onSubmit={submit} noValidate>
+          <VStack gap={1.5}>
+            <Controller name="email" control={control} render={({ field }) => (
+              <TextInput label="Work email" type="email" autoComplete="username" inputMode="email" value={field.value} onChange={(x) => field.onChange(x)} status={fieldError(errors.email?.message)} />
+            )} />
+            <Controller name="password" control={control} render={({ field }) => (
+              <TextInput label="Password" type="password" autoComplete="current-password" value={field.value} onChange={(x) => field.onChange(x)} status={fieldError(errors.password?.message)} />
+            )} />
+            {errorBanner}
+            {info && <Banner status="info" title={info} role="status" />}
+            <Button type="submit" variant="primary" size="lg" width="100%" isLoading={isSubmitting} label="Continue" />
+            <Button variant="secondary" size="lg" width="100%" isLoading={busy} onClick={sendLink} label="Email me a sign-in link" />
+            {/* A reset needs its own "choose a new password" page and an allow-listed redirect, which do not exist yet. */}
+            <Button variant="ghost" width="100%" isDisabled tooltip={NOT_CONNECTED} label="Forgot password" />
+            <NotConnectedNote what="Password reset" />
+          </VStack>
         </form>
       )}
-      {error && step !== 'credentials' && <p role="alert" className="text-body-sm text-error-ink">{error}</p>}
-      <p className="mt-s1 flex items-center gap-s0-5 text-caption text-ink-muted"><Icon name="lock" size={14} />For FreshKart staff only. Sign-ins are logged.</p>
-    </div>
+      {step !== 'credentials' && errorBanner}
+      <HStack gap={0.5} vAlign="center">
+        <Icon icon={LockClosedIcon} size="xsm" color="secondary" />
+        <Text type="supporting">For FreshKart staff only. Sign-ins are logged.</Text>
+      </HStack>
+    </VStack>
   );
 }

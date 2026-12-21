@@ -20,6 +20,7 @@ import { ServiceBanner } from '../components/ServiceBanner';
 import { Skeleton } from '../components/Skeleton';
 import { Tabs } from '../components/Tabs';
 import { Text } from '../components/Text';
+import { useDeliveryEta } from '../hooks/useDeliveryEta';
 import { HOME, type RecTab } from '../data/home';
 import { SERVICE } from '../data/catalog';
 import { useCatalog } from '../hooks/useCatalog';
@@ -81,7 +82,7 @@ export default function HomeScreen() {
   const gap = space.s3;
   const rail = { paddingHorizontal: gutter, paddingTop: space.s0_5 / 2, paddingBottom: space.s0_5, gap: space.s1_5 } as const;
   const addressLine = user.address ? `${user.address.tag} · ${user.address.line2.split(',')[0]}` : 'Choose an address';
-  const eta = raining ? `${SERVICE.rain.eta} · Rain` : closed ? `Opens ${SERVICE.closed.reopens}` : HOME.eta;
+  const eta = useDeliveryEta();
   const mins = SERVICE.closed.reopensInMin;
 
   return (
@@ -116,14 +117,15 @@ export default function HomeScreen() {
 
         {/* Greeting · search · trending */}
         <View style={{ paddingHorizontal: gutter, paddingTop: space.s2 }}>
-          <Text variant="titleLg" accessibilityRole="header">{`${closed ? HOME.greeting.night : HOME.greeting.day}, ${first}!`}</Text>
+          <Text variant="titleLg" accessibilityRole="header">{`${HOME.greeting(new Date().getHours())}, ${first}!`}</Text>
           <Text color="inkMuted" style={{ marginTop: space.s0_5 / 2, marginBottom: space.s2 }}>
             {closed ? HOME.tagline.closed : raining ? HOME.tagline.rain : HOME.tagline.normal}
           </Text>
           <SearchBar
             value={q} onChange={setQ} suggestions={suggestions}
             onPick={(p) => router.push(ROUTES.product(p.id))}
-            onSubmit={(v) => router.navigate(ROUTES.listing({ q: v }))}
+            // The search carries over to the listing; Home's box starts empty again when you come back.
+            onSubmit={(v) => { setQ(''); router.navigate(ROUTES.listing({ q: v })); }}
             onFilter={() => router.navigate(ROUTES.listing({ openFilters: '1' }))}
           />
           {!q ? (

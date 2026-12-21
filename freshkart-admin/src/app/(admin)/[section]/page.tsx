@@ -1,4 +1,5 @@
-import Link from 'next/link';
+import { Button } from '@astryxdesign/core/Button';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { notFound } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { CustomersView } from '@/features/customers/components/CustomersView';
@@ -29,13 +30,8 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const { role } = await requireStaff();
   if (!canOpen(role, section as SectionKey)) {
     return (
-      <div className="grid place-items-center py-s6 text-center">
-        <div className="max-w-sm">
-          <h1 className="text-title-lg">You do not have access to this section</h1>
-          <p className="mb-s2 mt-s1 text-body text-ink-muted">Your role cannot open it. Ask a super admin if you need it.</p>
-          <Link href="/dashboard" className="fk-btn fk-btn--primary inline-flex no-underline">Go to dashboard</Link>
-        </div>
-      </div>
+      <EmptyState headingLevel={1} title="You do not have access to this section" description="Your role cannot open it. Ask a super admin if you need it."
+        actions={<Button variant="primary" href="/dashboard" label="Go to dashboard" />} />
     );
   }
   return <View />;

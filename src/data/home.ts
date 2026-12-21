@@ -4,7 +4,10 @@ export type RecTab = 'best' | 'arrival' | 'deal';
 
 export const HOME = {
   eta: '18 min',
-  greeting: { day: 'Good Morning', night: 'Good Evening' },
+  /** Header ETA when the admin has instant delivery on (minutes from the server). */
+  instantEta: (min: number, max: number) => (min === max ? `${min} min` : `${min}–${max} min`),
+  /** By the phone's clock: before noon, before 5 pm, then evening. */
+  greeting: (hour: number) => (hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening'),
   tagline: { normal: 'What’s cooking today?', rain: 'Rainy day? We’ll bring the veggies to you.', closed: 'Plan tomorrow’s basket tonight.' },
   trending: ['Tomato', 'Spinach', 'Broccoli'],
   promo: { badge: 'Today only', title: 'Farm Fresh Vegetables', lead: 'Up to', offer: '30% OFF', action: 'Shop Now' },

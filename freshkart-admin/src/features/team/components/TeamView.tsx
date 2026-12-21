@@ -1,87 +1,108 @@
 'use client';
+import { ExclamationTriangleIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Grid } from '@astryxdesign/core/Grid';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
+import { Switch } from '@astryxdesign/core/Switch';
+import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from '@astryxdesign/core/Table';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
 import { when } from '@/lib/format';
 import { PERMISSIONS, ROLES, ROLE_LABEL, accessLabel } from '@/lib/rbac';
 import { NOT_CONNECTED, NotConnectedNote } from '@/ui/admin/NotConnected';
 import { PageHeader } from '@/ui/admin/PageHeader';
-import { Button, EmptyState, Skeleton, Switch } from '@/ui/fk';
+import { StatusBadge } from '@/ui/admin/StatusBadge';
 import { useSelf } from '../queries';
-
-const th = 'whitespace-nowrap border-b border-border bg-surface-sunken px-s1-5 py-s1 text-left text-caption text-ink-muted';
-const td = 'border-b border-border px-s1-5 py-s1 align-middle last:border-b-0';
 
 export function TeamView() {
   const { data: me, isPending, error, refetch } = useSelf();
 
   return (
-    <>
+    <VStack gap={2}>
       <PageHeader title="Team & roles" subtitle="Each account carries one role, set server-side. This app cannot list or change them yet." />
       {error ? (
-        <EmptyState art="basket" icon="alert" title="We could not load your account" message="Check your connection and try again." action="Try again" onAction={() => refetch()} />
+        <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load your account" description="Check your connection and try again."
+          actions={<Button label="Try again" onClick={() => refetch()} />} />
       ) : (
-        <div className="flex flex-wrap items-start gap-s2">
-          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-s2">
-            <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
-              <h2 className="p-s2 text-subtitle">Staff</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[620px] border-separate border-spacing-0 text-body-sm">
-                  <thead><tr><th scope="col" className={th}>Person</th><th scope="col" className={th}>Role</th><th scope="col" className={th}>Last sign-in</th><th scope="col" className={th}>Two-step sign-in</th></tr></thead>
-                  <tbody>
+        <Grid columns={{ minWidth: 320, max: 2 }} gap={2} align="start">
+          <VStack gap={2}>
+            <Card padding={0}>
+              <VStack gap={0}>
+                <VStack padding={2}><Heading level={2}>Staff</Heading></VStack>
+                <Table>
+                  <TableHeader>
+                    <TableRow>{['Person', 'Role', 'Last sign-in', 'Two-step sign-in'].map((h) => <TableHeaderCell key={h} scope="col">{h}</TableHeaderCell>)}</TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {isPending ? (
-                      <tr><td colSpan={4} className={td}><Skeleton count={2} /></td></tr>
+                      <TableRow><TableCell colSpan={4}><VStack gap={1}><Skeleton height={20} /><Skeleton height={20} index={1} /></VStack></TableCell></TableRow>
                     ) : (
-                      <tr>
-                        <th scope="row" className={`${td} text-left font-medium`}><b className="block">{me.email}</b><span className="text-caption text-ink-muted">You</span></th>
-                        <td className={td}><span className="fk-badge fk-badge--sm fk-badge--deal">{me.role ? ROLE_LABEL[me.role] : '–'}</span></td>
-                        <td className={td}>{me.lastSignIn ? when(me.lastSignIn) : '–'}</td>
-                        <td className={me.twoStep ? td : `${td} font-semibold text-accent-ink`}>{me.twoStep ? 'On' : 'Not set up'}</td>
-                      </tr>
+                      <TableRow>
+                        <TableHeaderCell scope="row">
+                          <VStack gap={0}><Text weight="bold">{me.email}</Text><Text type="supporting">You</Text></VStack>
+                        </TableHeaderCell>
+                        <TableCell>{me.role ? <StatusBadge tone="info">{ROLE_LABEL[me.role]}</StatusBadge> : '–'}</TableCell>
+                        <TableCell>{me.lastSignIn ? when(me.lastSignIn) : '–'}</TableCell>
+                        <TableCell>{me.twoStep ? 'On' : <Text weight="semibold" color="accent">Not set up</Text>}</TableCell>
+                      </TableRow>
                     )}
-                  </tbody>
-                </table>
-              </div>
-              <div className="p-s2"><NotConnectedNote what="Listing other staff" /></div>
-            </section>
+                  </TableBody>
+                </Table>
+                <VStack padding={2}><NotConnectedNote what="Listing other staff" /></VStack>
+              </VStack>
+            </Card>
 
-            <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
-              <h2 className="p-s2 text-subtitle">What each role can do</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[620px] border-separate border-spacing-0 text-body-sm">
-                  <thead><tr><th scope="col" className={th}>Permission</th>{ROLES.map((r) => <th key={r} scope="col" className={th}>{ROLE_LABEL[r]}</th>)}</tr></thead>
-                  <tbody>
+            <Card padding={0}>
+              <VStack gap={0}>
+                <VStack padding={2}><Heading level={2}>What each role can do</Heading></VStack>
+                <Table>
+                  <TableHeader>
+                    <TableRow><TableHeaderCell scope="col">Permission</TableHeaderCell>{ROLES.map((r) => <TableHeaderCell key={r} scope="col">{ROLE_LABEL[r]}</TableHeaderCell>)}</TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {PERMISSIONS.map((p) => (
-                      <tr key={p.key}>
-                        <th scope="row" className={`${td} text-left font-medium`}>{p.label}</th>
-                        {ROLES.map((r) => { const c = accessLabel(p.access[r]); return <td key={r} className={c === '–' ? `${td} text-ink-muted` : `${td} font-semibold text-brand-ink`}>{c}</td>; })}
-                      </tr>
+                      <TableRow key={p.key}>
+                        <TableHeaderCell scope="row">{p.label}</TableHeaderCell>
+                        {ROLES.map((r) => {
+                          const c = accessLabel(p.access[r]);
+                          return <TableCell key={r}>{c === '–' ? <Text color="secondary">{c}</Text> : <Text weight="semibold" color="accent">{c}</Text>}</TableCell>;
+                        })}
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
+                  </TableBody>
+                </Table>
+              </VStack>
+            </Card>
+          </VStack>
 
-          <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-s2">
-            <section aria-label="Invite staff" className="flex flex-col gap-s1-5 rounded-lg border border-border bg-surface p-s2 shadow-sm">
-              <h2 className="text-title">Invite staff</h2>
-              <label className="fk-field"><span className="fk-field__label">Work email</span><span className="fk-field__control"><input type="email" inputMode="email" disabled title={NOT_CONNECTED} placeholder="name@freshkart.in" /></span></label>
-              <label className="fk-field"><span className="fk-field__label">Role</span>
-                <select disabled title={NOT_CONNECTED} className="h-control-h w-full rounded-md border border-border-strong bg-surface px-s1-5 text-body text-ink disabled:opacity-60">{ROLES.map((r) => <option key={r}>{ROLE_LABEL[r]}</option>)}</select>
-              </label>
-              <div className="flex items-center justify-between gap-s1-5 opacity-60" title={NOT_CONNECTED}>
-                <span><b className="block text-label">Require two-step sign-in</b><span className="text-caption text-ink-muted">Required for every role</span></span>
-                <fieldset disabled className="m-0 border-0 p-0"><Switch checked={false} onChange={() => {}} label="Require two-step sign-in" /></fieldset>
-              </div>
-              <Button block icon="send" disabled title={NOT_CONNECTED}>Send invite</Button>
-              <NotConnectedNote what="Inviting staff and changing roles" />
-            </section>
-            <section className="flex flex-col gap-s1 rounded-lg border border-border bg-surface p-s2 shadow-sm">
-              <h2 className="text-subtitle">Audit log</h2>
-              <p className="text-body-sm text-ink-muted">No audit log is recorded yet.</p>
-              <NotConnectedNote what="The audit log" />
-            </section>
-          </div>
-        </div>
+          <VStack gap={2}>
+            <Card>
+              <VStack gap={1.5} as="section" aria-label="Invite staff">
+                <Heading level={2}>Invite staff</Heading>
+                <TextInput label="Work email" type="email" inputMode="email" placeholder="name@freshkart.in" value="" isDisabled disabledMessage={NOT_CONNECTED} />
+                <Selector label="Role" options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} value={ROLES[0]} isDisabled />
+                <Switch label="Require two-step sign-in" description="Required for every role" value={false} isDisabled disabledMessage={NOT_CONNECTED}
+                  labelPosition="start" labelSpacing="spread" />
+                <Button variant="primary" width="100%" icon={<Icon icon={PaperAirplaneIcon} />} label="Send invite" isDisabled tooltip={NOT_CONNECTED} />
+                <NotConnectedNote what="Inviting staff and changing roles" />
+              </VStack>
+            </Card>
+            <Card>
+              <VStack gap={1}>
+                <Heading level={2}>Audit log</Heading>
+                <Text type="supporting">No audit log is recorded yet.</Text>
+                <NotConnectedNote what="The audit log" />
+              </VStack>
+            </Card>
+          </VStack>
+        </Grid>
       )}
-    </>
+    </VStack>
   );
 }

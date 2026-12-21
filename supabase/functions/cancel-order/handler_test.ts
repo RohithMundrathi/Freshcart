@@ -1,6 +1,9 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import { fakeDb, fakeFetch, ORDER_ID, post, testDeps, USER_ID } from '../_shared/testing.ts';
+import { RETRY_MS } from '../_shared/razorpay.ts';
 import { handler } from './handler.ts';
+
+RETRY_MS.splice(0, RETRY_MS.length, 0, 0);
 
 Deno.env.set('RAZORPAY_KEY_ID', 'rzp_test_key');
 Deno.env.set('RAZORPAY_KEY_SECRET', 'secret');
@@ -21,6 +24,12 @@ Deno.test('cancel-order cancels an unpaid order and saves the reason (the databa
   assertEquals(t.notifications.length, 0);
 });
 
+Deno.test('cancel-order marks an online order whose payment never completed as failed', async () => {
+  const { db, rpcCalls } = fakeDb({ orders: [order({ payment_status: 'pending' })], notifications: [] }, rpcs);
+  await handler(post({ order_id: ORDER_ID, reason: 'Payment cancelled' }), testDeps(db));
+  assertEquals(rpcCalls[0].args.p_payment_status, 'failed');
+});
+
 Deno.test('cancel-order defaults the reason', async () => {
   const { db, rpcCalls } = fakeDb({ orders: [order()], notifications: [] }, rpcs);
   await handler(post({ order_id: ORDER_ID }), testDeps(db));
@@ -35,7 +44,8 @@ Deno.test('cancel-order refunds a paid order', async () => {
   assertEquals((await res.json()).refund, 'started');
   assertEquals(requests[0].url, 'https://api.razorpay.com/v1/payments/pay_1/refund');
   assertEquals(JSON.parse(String(requests[0].init?.body)).amount, 11000);
-  assertEquals(t.orders[0].payment_status, 'refund_pending');
+  assertEquals(JSON.parse(String(requests[0].init?.body)).receipt, `o:${ORDER_ID}`);
+  assertEquals([t.orders[0].payment_status, (t.orders[0] as Record<string, unknown>).razorpay_refund_id], ['refund_pending', 'rfnd_1']);
 });
 
 Deno.test('cancel-order still cancels when the refund call fails, and flags the refund as delayed', async () => {
@@ -62,4 +72,26 @@ Deno.test('cancel-order on an already cancelled order is a no-op', async () => {
   const { db, rpcCalls } = fakeDb({ orders: [order({ status: 'cancelled' })] }, rpcs);
   assertEquals((await (await handler(post({ order_id: ORDER_ID }), testDeps(db))).json()).already, true);
   assertEquals(rpcCalls.length, 0);
+});
+
+Deno.test('cancel-order refunds only the online part of a wallet + UPI order (the wallet part is credited in the database)', async () => {
+  const { fetch, requests } = fakeFetch({ id: 'rfnd_2' });
+  const t = { orders: [order({ status: 'confirmed', payment_status: 'paid', razorpay_payment_id: 'pay_2', wallet_paise: 5000 })], notifications: [] };
+  const { db, rpcCalls } = fakeDb(t, rpcs);
+  await handler(post({ order_id: ORDER_ID }), testDeps(db, { fetch }));
+  assertEquals(rpcCalls[0].name, 'cancel_order_tx');
+  assertEquals(JSON.parse(String(requests[0].init?.body)).amount, 6000);
+});
+
+Deno.test('cancel-order on a wallet-only order calls no payment provider', async () => {
+  const t = { orders: [order({ payment_method: 'wallet', payment_status: 'paid', wallet_paise: 11000 })], notifications: [] };
+  const { db } = fakeDb(t, rpcs);
+  const res = await handler(post({ order_id: ORDER_ID }), testDeps(db)); // testDeps' fetch rejects any call
+  assertEquals((await res.json()).refund, 'none');
+});
+
+Deno.test('an admin can cancel any customer’s order (admin Orders panel)', async () => {
+  const { db } = fakeDb({ orders: [order({ user_id: 'someone-else' })] }, rpcs);
+  const res = await handler(post({ order_id: ORDER_ID }), testDeps(db, { role: 'admin' }));
+  assertEquals([res.status, (await res.json()).status], [200, 'cancelled']);
 });

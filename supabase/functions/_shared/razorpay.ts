@@ -31,20 +31,31 @@ export async function verifyWebhookSignature(rawBody: string, signature: string)
   return !!secret && safeEqual(await hmacHex(secret, rawBody), signature);
 }
 
-async function call<T>(fetchFn: typeof fetch, path: string, body: unknown): Promise<T> {
+/** A Razorpay failure. `retryable`: rate limited (429), a 5xx or no answer; anything else (a 4xx) won't succeed on retry. */
+export class ProviderError extends HttpError {
+  /** `detail`: Razorpay's own error description, for staff (never shown to customers). */
+  constructor(message: string, readonly retryable: boolean, readonly rateLimited = false, readonly detail?: string) {
+    super(502, 'PAYMENT_PROVIDER', message);
+  }
+}
+
+async function call<T>(fetchFn: typeof fetch, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetchFn(`${API}${path}`, {
-      method: 'POST',
+      method: body === undefined ? 'GET' : 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Basic ${btoa(`${env('RAZORPAY_KEY_ID')}:${env('RAZORPAY_KEY_SECRET')}`)}` },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new HttpError(502, 'PAYMENT_PROVIDER', 'We couldn’t reach the payment provider. Try again in a moment.');
+    throw new ProviderError('We couldn’t reach the payment provider. Try again in a moment.', true);
   }
   if (!res.ok) {
-    console.error('razorpay', path, res.status, await res.text().catch(() => ''));
-    throw new HttpError(502, 'PAYMENT_PROVIDER', 'The payment provider couldn’t process that. Try again in a moment.');
+    const text = await res.text().catch(() => '');
+    console.error('razorpay', path, res.status, text);
+    let detail: string | undefined;
+    try { detail = JSON.parse(text)?.error?.description; } catch { /* not JSON */ }
+    throw new ProviderError('The payment provider couldn’t process that. Try again in a moment.', res.status === 429 || res.status >= 500, res.status === 429, detail);
   }
   return res.json() as Promise<T>;
 }
@@ -54,5 +65,32 @@ export const razorpayKeyId = () => env('RAZORPAY_KEY_ID');
 export const createRazorpayOrder = (fetchFn: typeof fetch, amountPaise: number, receipt: string, notes: Record<string, string> = {}) =>
   call<{ id: string }>(fetchFn, '/orders', { amount: amountPaise, currency: 'INR', receipt, notes });
 
-export const refundPayment = (fetchFn: typeof fetch, paymentId: string, amountPaise: number, notes: Record<string, string> = {}) =>
-  call<{ id: string }>(fetchFn, `/payments/${paymentId}/refund`, { amount: amountPaise, speed: 'normal', notes });
+export type RazorpayRefund = { id: string; amount: number; status: string; receipt?: string | null; notes?: unknown };
+
+/** Refunds already made on a payment (any status). */
+export const listRefunds = async (fetchFn: typeof fetch, paymentId: string) =>
+  (await call<{ items?: RazorpayRefund[] }>(fetchFn, `/payments/${paymentId}/refunds`)).items ?? [];
+
+/** Waits between refund attempts; tests set them to 0. */
+export const RETRY_MS = [500, 1500];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Starts a refund and returns Razorpay's refund (its id is what refund.processed carries). Retries twice on 429, 5xx or
+ * no answer, never on a 4xx. After a 5xx or no answer the first try may have gone through, so with a `receipt` (ours,
+ * unique per refund) it looks for that refund before trying again instead of refunding twice.
+ */
+export async function refundPayment(fetchFn: typeof fetch, paymentId: string, amountPaise: number, notes: Record<string, string> = {}, receipt?: string): Promise<RazorpayRefund> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call<RazorpayRefund>(fetchFn, `/payments/${paymentId}/refund`, { amount: amountPaise, speed: 'normal', notes, ...(receipt ? { receipt } : {}) });
+    } catch (e) {
+      if (!(e instanceof ProviderError) || !e.retryable || attempt >= RETRY_MS.length) throw e;
+      await sleep(RETRY_MS[attempt]);
+      if (receipt && !e.rateLimited) {
+        const done = (await listRefunds(fetchFn, paymentId).catch(() => [])).find((r) => r.receipt === receipt);
+        if (done) return done;
+      }
+    }
+  }
+}

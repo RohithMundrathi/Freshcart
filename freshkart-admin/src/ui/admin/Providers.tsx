@@ -1,28 +1,17 @@
 'use client';
+import { useToast as useAstryxToast } from '@astryxdesign/core/Toast';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { ToastHost } from '@/ui/fk';
+import { useCallback, useState, type ReactNode } from 'react';
 
 type ToastType = 'success' | 'error' | 'info';
-type Item = { id: number; type: ToastType; message: string };
-const ToastCtx = createContext<(type: ToastType, message: string) => void>(() => {});
-export const useToast = () => useContext(ToastCtx);
+
+/** `toast('success' | 'info' | 'error', message)`. Astryx toasts: errors stay until dismissed, the rest hide after 5 s. */
+export function useToast() {
+  const show = useAstryxToast();
+  return useCallback((type: ToastType, message: string) => { show({ body: message, type: type === 'error' ? 'error' : 'info' }); }, [show]);
+}
 
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } }));
-  const [toasts, setToasts] = useState<Item[]>([]);
-  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
-  const show = useCallback((type: ToastType, message: string) => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, type, message }]);
-    setTimeout(() => dismiss(id), 5000);
-  }, [dismiss]);
-  return (
-    <QueryClientProvider client={client}>
-      <ToastCtx.Provider value={show}>
-        {children}
-        <ToastHost toasts={toasts} onDismiss={dismiss} />
-      </ToastCtx.Provider>
-    </QueryClientProvider>
-  );
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

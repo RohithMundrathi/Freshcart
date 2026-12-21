@@ -38,7 +38,10 @@ export function rs(paise: number): string {
   return `${paise < 0 ? '-' : ''}Rs ${rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last3 : last3}.${frac}`;
 }
 
-const METHOD: Record<string, string> = { upi: 'UPI', gpay: 'Google Pay', phonepe: 'PhonePe', card: 'Card', cod: 'Cash on Delivery' };
+const METHOD: Record<string, string> = {
+  upi: 'UPI', gpay: 'Google Pay', phonepe: 'PhonePe', card: 'Card', cod: 'Cash on Delivery', wallet: 'FreshKart wallet',
+  netbanking: 'Netbanking', mobile_wallet: 'Wallet', emi: 'EMI', paylater: 'Pay later', // as recorded by razorpay-webhook
+};
 const env = (k: string) => Deno.env.get(k) ?? '';
 
 export async function buildInvoicePdf(inv: InvoiceData): Promise<Uint8Array> {

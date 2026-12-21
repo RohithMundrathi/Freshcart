@@ -11,6 +11,21 @@ export const useServiceStatus = () =>
     },
   });
 
+export interface InstantSettings { enabled: boolean; min_minutes: number; max_minutes: number }
+
+/** Instant delivery switch and window. Under ['service'] so the service_status Realtime invalidation refreshes it too. */
+export const useInstantDelivery = () =>
+  useQuery({
+    queryKey: ['service', 'instant'],
+    queryFn: async (): Promise<InstantSettings> => {
+      // `*` because the generated types predate the instant-delivery migration (regenerate with npm run gen:types).
+      const { data, error } = await createClient().from('service_status').select('*').single();
+      if (error) throw error;
+      const r = data as { instant_enabled?: boolean; instant_min_minutes?: number; instant_max_minutes?: number };
+      return { enabled: !!r.instant_enabled, min_minutes: r.instant_min_minutes ?? 5, max_minutes: r.instant_max_minutes ?? 10 };
+    },
+  });
+
 export const useFees = () =>
   useQuery({
     queryKey: ['fees'],

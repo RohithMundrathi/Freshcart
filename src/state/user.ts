@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { supabase } from '../api/supabase';
 import { ADDRESSES, USER } from '../data/catalog';
 import type { Address, UserProfile } from '../models/types';
 import { persistOptions } from './persist';
+
+const live = !!supabase;
 
 interface UserState {
   loggedIn: boolean;
@@ -23,11 +26,12 @@ interface UserState {
 export const useUserStore = create<UserState>()(
   persist(
     (set) => ({
-      loggedIn: true,
-      onboarded: true,
-      profile: { ...USER },
-      addresses: ADDRESSES,
-      addressId: 'home',
+      // Mock mode starts as the signed-in demo user; live mode starts as a stranger and fills in from the account (useAuthSync).
+      loggedIn: !live,
+      onboarded: !live,
+      profile: live ? { name: '', phone: '', email: '', memberSince: '' } : { ...USER },
+      addresses: live ? [] : ADDRESSES,
+      addressId: live ? '' : 'home',
       login: (profile) => set((s) => ({ loggedIn: true, profile: { ...s.profile, ...profile } })),
       logout: () => set({ loggedIn: false }),
       update: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),

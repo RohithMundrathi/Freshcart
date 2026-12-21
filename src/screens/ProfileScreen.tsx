@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api/client';
 import { AddressCard } from '../components/AddressCard';
 import { AppBar } from '../components/AppBar';
-import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { IconButton } from '../components/IconButton';
@@ -13,28 +12,29 @@ import { ListGroup } from '../components/ListGroup';
 import { ListRow } from '../components/ListRow';
 import { Logo } from '../components/Logo';
 import { PaymentOption } from '../components/PaymentOption';
+import { ProfileHeader, type ProfileStat } from '../components/ProfileHeader';
+import { Reveal } from '../components/Reveal';
 import { Sheet } from '../components/Sheet';
 import { Skeleton } from '../components/Skeleton';
 import { Switch } from '../components/Switch';
 import { Text } from '../components/Text';
 import { TextField } from '../components/TextField';
+import { WalletCard } from '../components/WalletCard';
 import { PAYMENT_METHODS } from '../data/catalog';
 import { PROFILE } from '../data/profile';
+import { formatINR } from '../models/product';
 import type { UserProfile } from '../models/types';
 import { ROUTES } from '../navigation/routes';
 import { useHydrated, useOrders, useToast, useUI, useUser, useUserStore, useWishlist } from '../state';
-import { FONT_FAMILY, useTheme } from '../theme';
-
-/** Stat figure size from the web reference (`fk-num` 18/800). */
-const SPEC = { statFont: 18, statLine: 24 } as const;
+import { useTheme } from '../theme';
 
 type SheetName = null | 'edit' | 'addr' | 'pay' | 'about';
 
-/** Profile tab: profile card with edit sheet, stats, shopping / preferences / support rows, dark mode switch and Log out with confirmation. */
+/** Profile tab: hero card (avatar, contact, member pill, stats) with edit sheet, wallet card, grouped account / orders / preferences / support rows, dark mode switch, and Log out with confirmation. */
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, space, radius, isDark, setMode } = useTheme();
+  const { colors, space, duration, isDark, setMode } = useTheme();
   const user = useUser();
   const orders = useOrders();
   const wish = useWishlist();
@@ -47,6 +47,11 @@ export default function ProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [logout, setLogout] = useState(false);
   const [pay, setPay] = useState('upi');
+  const [wallet, setWallet] = useState<number | null>(null);
+
+  // Not critical: if the balance can't load, the row stays hidden rather than showing a wrong figure.
+  // On focus: the tab stays mounted, and checkout may have spent some since.
+  useFocusEffect(useCallback(() => { api.wallet.balance().then(setWallet).catch(() => undefined); }, []));
 
   const p = user.profile;
   const gutter = space.s2;
@@ -79,61 +84,64 @@ export default function ProfileScreen() {
     );
   }
 
-  const stats: { icon: string; value: string | number; label: string; onPress?: () => void }[] = [
-    { icon: 'receipt', value: orders.list.length, label: PROFILE.stats.orders, onPress: () => router.navigate(ROUTES.orders) },
-    { icon: 'heart', value: wish.ids.length, label: PROFILE.stats.wishlist, onPress: () => router.push(ROUTES.wishlist) },
-    { icon: 'gift', value: PROFILE.saved, label: PROFILE.stats.saved },
+  const stats: ProfileStat[] = [
+    { value: orders.list.length, label: PROFILE.stats.orders, onPress: () => router.navigate(ROUTES.orders) },
+    { value: wish.ids.length, label: PROFILE.stats.wishlist, onPress: () => router.push(ROUTES.wishlist) },
+    { value: PROFILE.saved, label: PROFILE.stats.saved },
   ];
-  const card = { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg } as const;
   const R = PROFILE.rows;
+  // Staggered entrance: each block rises a beat after the one above (Reveal shows instantly under reduce-motion).
+  const rise = (i: number) => ({ delay: i * (duration.fast / 2), duration: duration.base, offset: space.s2 });
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <AppBar title={PROFILE.title} actions={<IconButton icon="bell" label="Notifications" dot={ui.unread > 0} onPress={() => router.push(ROUTES.notifications)} />} />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...side, paddingTop: space.s0_5, paddingBottom: space.s3, gap: space.s2 }}>
-        <View>
-          <View style={{ ...card, flexDirection: 'row', alignItems: 'center', gap: space.s1_5 + space.s0_5 / 2, padding: space.s2 }}>
-            <Avatar name={p.name} size={60} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text variant="title" numberOfLines={1}>{p.name}</Text>
-              <Text variant="bodySm" color="inkMuted">{p.phone}</Text>
-              <Text variant="bodySm" color="inkMuted" numberOfLines={1}>{p.email}</Text>
-            </View>
-            <IconButton icon="edit" label="Edit profile" variant="outlined" onPress={() => { setDraft(p); setSheet('edit'); }} />
-          </View>
-          <View style={{ flexDirection: 'row', gap: space.s1_5 - space.s0_5 / 2, marginTop: space.s1_5 - space.s0_5 / 2 }}>
-            {stats.map((s) => (
-              <Pressable
-                key={s.label} disabled={!s.onPress} accessibilityRole={s.onPress ? 'button' : 'text'} accessibilityLabel={`${s.value} ${s.label}`} onPress={s.onPress}
-                style={{ ...card, flex: 1, paddingVertical: space.s1_5, paddingHorizontal: space.s1, alignItems: 'center', minHeight: 44 }}
-              >
-                <Text style={{ fontFamily: FONT_FAMILY['800'], fontSize: SPEC.statFont, lineHeight: SPEC.statLine, fontVariant: ['tabular-nums'] }}>{s.value}</Text>
-                <Text variant="caption" color="inkMuted">{s.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <ListGroup title={PROFILE.groups.shopping}>
-          <ListRow icon="receipt" label={R.orders.label} sub={R.orders.sub} onPress={() => router.navigate(ROUTES.orders)} />
-          <ListRow icon="heart" label={R.wishlist.label} sub={R.wishlist.sub(wish.ids.length)} onPress={() => router.push(ROUTES.wishlist)} />
-          <ListRow icon="pin" label={R.addresses.label} sub={R.addresses.sub(user.addresses.length)} onPress={() => setSheet('addr')} />
-          <ListRow icon="wallet" label={R.payments.label} sub={R.payments.sub} onPress={() => setSheet('pay')} />
-        </ListGroup>
-
-        <ListGroup title={PROFILE.groups.preferences}>
-          <ListRow icon="bell" label={R.notifications.label} sub={R.notifications.sub(ui.unread)} onPress={() => router.push(ROUTES.notifications)} />
-          <ListRow
-            icon={isDark ? 'moon' : 'sun'} label={R.dark.label} sub={isDark ? R.dark.on : R.dark.off} checked={isDark} onPress={() => setMode(isDark ? 'light' : 'dark')}
-            right={<Switch checked={isDark} onChange={(v) => setMode(v ? 'dark' : 'light')} label={R.dark.label} />}
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...side, paddingTop: space.s0_5, paddingBottom: space.s4, gap: space.s3 }}>
+        <Reveal {...rise(0)} style={{ gap: space.s2 }}>
+          <ProfileHeader
+            name={p.name} phone={p.phone} email={p.email} memberSince={p.memberSince ? PROFILE.memberSince(p.memberSince) : undefined}
+            editLabel={PROFILE.editLabel} onEdit={() => { setDraft(p); setSheet('edit'); }} stats={stats}
           />
-        </ListGroup>
+          {wallet !== null && <WalletCard title={PROFILE.walletCard.title} amount={formatINR(wallet / 100)} caption={PROFILE.walletCard.caption} />}
+        </Reveal>
 
-        <ListGroup title={PROFILE.groups.support}>
-          <ListRow icon="chat" label={R.help.label} sub={R.help.sub} onPress={() => router.push(ROUTES.support)} />
-          <ListRow icon="info" label={R.about.label} sub={R.about.sub} onPress={() => setSheet('about')} />
-          <ListRow icon="logout" label={R.logout.label} tone="danger" right={null} onPress={() => setLogout(true)} />
-        </ListGroup>
+        <Reveal {...rise(1)}>
+          <ListGroup title={PROFILE.groups.account}>
+            <ListRow icon="pin" label={R.addresses.label} sub={R.addresses.sub(user.addresses.length)} onPress={() => setSheet('addr')} />
+            <ListRow icon="heart" label={R.wishlist.label} sub={R.wishlist.sub(wish.ids.length)} onPress={() => router.push(ROUTES.wishlist)} />
+          </ListGroup>
+        </Reveal>
+
+        <Reveal {...rise(2)}>
+          <ListGroup title={PROFILE.groups.orders}>
+            <ListRow icon="receipt" label={R.orders.label} sub={R.orders.sub} onPress={() => router.navigate(ROUTES.orders)} />
+            <ListRow icon="card" label={R.payments.label} sub={R.payments.sub} onPress={() => setSheet('pay')} />
+          </ListGroup>
+        </Reveal>
+
+        <Reveal {...rise(3)}>
+          <ListGroup title={PROFILE.groups.preferences}>
+            <ListRow icon="bell" label={R.notifications.label} sub={R.notifications.sub(ui.unread)} onPress={() => router.push(ROUTES.notifications)} />
+            <ListRow
+              icon={isDark ? 'moon' : 'sun'} label={R.dark.label} sub={isDark ? R.dark.on : R.dark.off} checked={isDark} onPress={() => setMode(isDark ? 'light' : 'dark')}
+              right={<Switch checked={isDark} onChange={(v) => setMode(v ? 'dark' : 'light')} label={R.dark.label} />}
+            />
+          </ListGroup>
+        </Reveal>
+
+        <Reveal {...rise(4)}>
+          <ListGroup title={PROFILE.groups.support}>
+            <ListRow icon="chat" label={R.help.label} sub={R.help.sub} onPress={() => router.push(ROUTES.support)} />
+            <ListRow icon="info" label={R.about.label} sub={R.about.sub} onPress={() => setSheet('about')} />
+          </ListGroup>
+        </Reveal>
+
+        <Reveal {...rise(5)} style={{ gap: space.s2 }}>
+          <ListGroup>
+            <ListRow icon="logout" label={R.logout.label} tone="danger" right={null} onPress={() => setLogout(true)} />
+          </ListGroup>
+          <Text variant="caption" color="inkMuted" style={{ textAlign: 'center' }}>{PROFILE.version}</Text>
+        </Reveal>
       </ScrollView>
 
       <Sheet

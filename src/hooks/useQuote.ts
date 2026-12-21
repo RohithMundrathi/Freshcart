@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
-import { api } from '../api/client';
+import { api, productCache } from '../api/client';
+import { CART } from '../data/cart';
 import { supabase } from '../api/supabase';
 import { DELIVERY } from '../data/catalog';
 import type { ServerQuote } from '../models/types';
-import { useCart, useUser } from '../state';
+import { getProduct, useCart, useCartStore, useUser } from '../state';
 import { useQuoteStore } from '../state/quote';
 import { useUIStore } from '../state/ui';
 
@@ -16,8 +17,15 @@ async function ensure(key: string, items: Record<string, number>, code: string |
   s.set({ key, status: 'loading', error: '' });
   try {
     const quote = await api.cart.quote(items, code);
+    if (quote.gone?.length) {
+      // Deleted products can't be priced or ordered: drop them (this changes the key, so the cart is re-priced) and say so.
+      const names = quote.gone.map((id) => getProduct(id)?.name).filter((n): n is string => !!n);
+      quote.gone.forEach((id) => useCartStore.getState().remove(id));
+      useUIStore.getState().showToast({ type: 'warning', message: CART.gone(names) });
+      return;
+    }
     if (useQuoteStore.getState().key !== key) return;
-    useQuoteStore.getState().set({ status: 'ready', quote });
+    useQuoteStore.getState().set({ status: 'ready', quote, notices: syncPrices(quote) });
     // The server decides rain and closed, so the whole app follows it.
     useUIStore.getState().setService(quote.service_mode);
   } catch (e) {
@@ -26,7 +34,24 @@ async function ensure(key: string, items: Record<string, number>, code: string |
   }
 }
 
-/** Re-prices after something changed on the server side (a failed order, a slot that filled up). */
+/**
+ * Writes the server's price, MRP and stock for each cart line into the product cache, so every screen (cart rows,
+ * product cards, tracking) shows what will be charged. Returns a notice for each price that changed.
+ */
+function syncPrices(quote: ServerQuote): string[] {
+  const notices: string[] = [];
+  for (const l of quote.lines ?? []) {
+    const p = productCache[l.product_id];
+    if (!p) continue;
+    const price = l.price_paise / 100;
+    if (p.price !== price) notices.push(CART.priceChanged(p.name, p.price, price));
+    const short = quote.warnings.find((w) => w.product_id === l.product_id);
+    productCache[l.product_id] = { ...p, price, mrp: l.mrp_paise / 100, stock: short ? short.available_qty : Math.max(p.stock, l.qty) };
+  }
+  return notices;
+}
+
+/** Re-prices after something changed on the server side (a failed order, a slot that filled up), or when a price screen opens. */
 export const refreshQuote = () => useQuoteStore.getState().set({ key: '' });
 
 const rupees = (paise: number) => paise / 100;
@@ -38,6 +63,7 @@ function fromQuote(q: ServerQuote) {
     subtotal, mrpTotal: rupees(q.mrp_total_paise), couponOff: rupees(q.discount_paise), deliveryFee: rupees(q.delivery_paise),
     handling: rupees(q.handling_paise), rainFee: rupees(q.rain_paise), total: rupees(q.total_paise), savings: rupees(q.savings_paise),
     toFree: rupees(q.amount_to_free_delivery_paise),
+    waived: rupees(q.delivery_waived_paise ?? 0),
     freeAbove: q.free_delivery ? Math.max(subtotal, 1) : subtotal + rupees(q.amount_to_free_delivery_paise),
   };
 }
@@ -49,7 +75,8 @@ function fromQuote(q: ServerQuote) {
 export function useQuote() {
   const cart = useCart();
   const user = useUser();
-  const { key: doneKey, status, quote, error } = useQuoteStore();
+  const { key: doneKey, status, quote, error, notices } = useQuoteStore();
+  const service = useUIStore((s) => s.service);
   const live = !!supabase;
   const code = cart.coupon?.code ?? null;
   const key = JSON.stringify([cart.items, code]);
@@ -61,12 +88,20 @@ export function useQuote() {
     return () => clearTimeout(t);
   }, [live, user.loggedIn, empty, key, doneKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const local = { ...cart.totals, freeAbove: DELIVERY.freeAbove };
+  // Rain or closed switched since this quote was priced: its fees are stale.
+  useEffect(() => {
+    if (live && quote && quote.service_mode !== service) refreshQuote();
+  }, [live, quote, service]);
+
+  // Same rule as the server's delivery_waived_paise: the fee free delivery saved.
+  const local = { ...cart.totals, freeAbove: DELIVERY.freeAbove, waived: cart.totals.subtotal > 0 && !cart.totals.deliveryFee ? DELIVERY.fee : 0 };
   if (!live || empty || !quote) {
-    return { totals: local, pending: live && !empty && status !== 'error', failed: live && status === 'error', error, warnings: [] as ServerQuote['warnings'], couponError: '' };
+    return { totals: local, pending: live && !empty && status !== 'error', failed: live && status === 'error', error, warnings: [] as ServerQuote['warnings'], notices: [] as string[], couponError: '' };
   }
   return {
-    totals: { ...cart.totals, ...fromQuote(quote) },
+    // Lines re-read the cache, which syncPrices filled with the server's prices.
+    totals: { ...cart.totals, ...fromQuote(quote), lines: cart.totals.lines.map((l) => ({ ...l, product: getProduct(l.product.id) ?? l.product })) },
+    notices,
     pending: doneKey !== key || status === 'loading',
     failed: status === 'error',
     error,

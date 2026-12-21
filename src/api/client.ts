@@ -7,17 +7,23 @@ import * as db from '../data/catalog';
 import { DELIVERY } from '../data/catalog';
 import { DETAILS } from '../data/details';
 import { HOME } from '../data/home';
+import { PROFILE, WALLET_SAMPLE_PAISE } from '../data/profile';
 import { discountPct, toProduct, queryProducts } from '../models/product';
 import type {
-  Address, ArtName, Category, Coupon, Delivery, HomeFeed, Order, PlacedOrder, Product, ProductDetail, ProductQuery, Review, ServerQuote, ServerSlots,
+  Address, ArtName, Category, Coupon, Delivery, HomeFeed, Order, OrderRating, PlacedOrder, Product, ProductDetail, ProductQuery, Review, ServerQuote, ServerSlots,
   Tint, Unit, UserProfile,
 } from '../models/types';
 import { supabase } from './supabase';
 
 /** `validation`: the input was rejected (show it next to the field). `network`: the call itself failed (show a Toast). */
+/** What a person sees when the phone can't reach the server, instead of the platform's own text. */
+export const OFFLINE_MESSAGE = 'You’re offline or the connection is weak. Check your internet and try again.';
+// Transport failures from fetch/OkHttp/NSURLSession ("java.net.UnknownHostException: Unable to resolve host …").
+const TRANSPORT = /java\.|UnknownHost|Unable to resolve host|Network request failed|Failed to fetch|fetch failed|NSURLError|ECONN|ETIMEDOUT|timed? ?out|SocketException|SSL/i;
+
 export class ApiError extends Error {
   constructor(message: string, readonly kind: 'validation' | 'network' = 'validation', readonly code?: string) {
-    super(message);
+    super(TRANSPORT.test(message) ? OFFLINE_MESSAGE : message);
     this.name = 'ApiError';
   }
 }
@@ -58,7 +64,8 @@ export async function http<T>(path: string, { method = 'GET', body }: { method?:
 const OTP_EXPIRY_S = 300;
 
 const AUTH_MESSAGES: Record<string, string> = {
-  otp_expired: 'This code has expired. Request a new one.',
+  // Supabase sends otp_expired for a wrong code too, so the message covers both.
+  otp_expired: 'That code is wrong or has expired. Check it, or request a new one.',
   over_sms_send_rate_limit: 'Too many codes requested. Try again in a minute.',
   over_request_rate_limit: 'Too many attempts. Try again in a minute.',
 };
@@ -113,6 +120,7 @@ interface ProductRow {
   id: string; name: string; art: string | null; tint: string | null; unit: string; price_paise: number; mrp_paise: number;
   stock: number; organic: boolean; fresh: boolean; popularity: number; tags: string[]; origin: string | null;
   description: string | null; quality: string[]; rating: number | string; review_count: number; categories: string[];
+  variant_group?: string | null; pack_label?: string | null;
 }
 interface ReviewRow { id: string; author_name: string | null; rating: number; body: string | null; created_at: string }
 
@@ -124,6 +132,7 @@ function fromRow(r: ProductRow): Product {
     rating: Number(r.rating), reviews: r.review_count, stock: r.stock, organic: r.organic, fresh: r.fresh,
     origin: r.origin ?? '', description: r.description ?? '', quality: r.quality, tags: r.tags, popularity: r.popularity,
   });
+  if (r.variant_group) { p.variantGroup = r.variant_group; p.pack = r.pack_label ?? undefined; }
   productCache[p.id] = p;
   return p;
 }
@@ -181,18 +190,31 @@ async function callFn<T>(name: string, body: Record<string, unknown>, headers?: 
   return data as T;
 }
 
-/** The server prices cart_items, so the local cart is copied there first (upsert what is in the cart, delete the rest). */
-async function syncCart(items: Record<string, number>) {
+/**
+ * The server prices cart_items, so the local cart is copied there first (upsert what is in the cart, delete the rest).
+ * Returns the ids of lines whose product was deleted from the catalogue (the foreign key refuses them); the caller drops them.
+ */
+async function syncCart(items: Record<string, number>): Promise<string[]> {
   const uid = (await supabase!.auth.getSession()).data.session?.user.id;
   if (!uid) throw new ApiError('Log in to continue.', 'validation', 'UNAUTHORIZED');
-  const rows = Object.entries(items).filter(([, qty]) => qty > 0).map(([product_id, qty]) => ({ user_id: uid, product_id, qty }));
+  let rows = Object.entries(items).filter(([, qty]) => qty > 0).map(([product_id, qty]) => ({ user_id: uid, product_id, qty }));
+  const gone: string[] = [];
   if (rows.length) {
     const up = await supabase!.from('cart_items').upsert(rows, { onConflict: 'user_id,product_id' });
-    if (up.error) throw new ApiError(up.error.message, 'network');
+    if (up.error?.code === '23503') {
+      // One row at a time to find which products no longer exist.
+      for (const r of rows) {
+        const one = await supabase!.from('cart_items').upsert(r, { onConflict: 'user_id,product_id' });
+        if (one.error?.code === '23503') gone.push(r.product_id);
+        else if (one.error) throw new ApiError(one.error.message, 'network');
+      }
+      rows = rows.filter((r) => !gone.includes(r.product_id));
+    } else if (up.error) throw new ApiError(up.error.message, 'network');
   }
   const del = supabase!.from('cart_items').delete().eq('user_id', uid);
   const { error } = rows.length ? await del.not('product_id', 'in', `(${rows.map((r) => `"${r.product_id}"`).join(',')})`) : await del;
   if (error) throw new ApiError(error.message, 'network');
+  return gone;
 }
 
 interface AddressRow { id: string; tag: string; name: string; line1: string; line2: string | null; city: string; pincode: string; phone: string }
@@ -209,6 +231,20 @@ function when(iso: string): string {
   return d.toDateString() === new Date().toDateString() ? `Today, ${t}` : `${d.getDate()} ${MONTHS[d.getMonth()]}, ${t}`;
 }
 
+/** "December 20, 10:25 PM" in the phone's time zone. */
+const longWhen = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('en-US', { month: 'long' })} ${d.getDate()}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()}`;
+};
+
+/** When a slot order's window closes: the hour at the end of "7 – 9 AM" on its date, in shop time (IST). */
+export function slotEnd(ymd: string, label: string): Date | null {
+  const m = /(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*$/i.exec(label);
+  if (!m) return null;
+  const h = (Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  return new Date(`${ymd}T${String(h).padStart(2, '0')}:${m[2] ?? '00'}:00+05:30`);
+}
+
 /** "Today", "Tomorrow" or "19 Nov" for a YYYY-MM-DD delivery date. */
 function dayName(ymd: string): string {
   const [y, m, d] = ymd.split('-').map(Number);
@@ -220,18 +256,63 @@ interface OrderRow {
   id: string; public_id: string; status: string; placed_at: string; delivered_at: string | null; slot_label: string; slot_date: string;
   payment_method: string; total_paise: number; cancel_reason: string | null; address: (Partial<Address> & { pincode?: string }) | null;
   riders: { name: string; rating: number | string; vehicle: string | null; phone: string | null } | null;
-  order_items: { product_id: string | null; qty: number }[];
+  order_items: { product_id: string | null; qty: number; price_paise: number; name?: string }[];
+  status_history: { status: string; at: string }[] | null; is_preorder: boolean; payment_status: string;
+  promised_by?: string | null;
+  wallet_paise?: number;
+  order_number?: string | null; slot_id?: string | null; coupon_code?: string | null;
+  subtotal_paise?: number; discount_paise?: number; delivery_paise?: number; handling_paise?: number; rain_paise?: number;
+  delivery_fee_waived_paise?: number;
+  order_ratings: { order_rating: number | null; rider_rating?: number | null; comment?: string | null } | null;
 }
+
+/** Postgres refusals from the rating writes, in words: RLS (not delivered to you yet) and the one-rating-per-order key. */
+function ratingError(e: { code?: string; message: string }, notYet: string): ApiError {
+  if (e.message.includes('RATING_FINAL')) return new ApiError('You’ve already rated this.');
+  if (e.code === '42501') return new ApiError(notYet);
+  if (e.code === '23505') return new ApiError('You’ve already rated this order.');
+  return new ApiError(e.message, 'network');
+}
+
+const STEP_STATUSES = ['placed', 'confirmed', 'packed', 'out_for_delivery', 'delivered'];
+/** "9:42 AM" in the phone's time zone. */
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
 
 /** An orders row (with items and rider) in the shape the order screens use. */
 function toOrder(r: OrderRow): Order {
   const a = r.address;
   return {
     id: r.public_id, uuid: r.id, placedAt: when(r.placed_at), status: ORDER_STATUS[r.status] ?? 0,
-    items: r.order_items.flatMap((i) => (i.product_id ? [{ id: i.product_id, qty: i.qty }] : [])),
+    items: r.order_items.flatMap((i) => (i.product_id ? [{ id: i.product_id, qty: i.qty, price: i.price_paise / 100, ...(i.name ? { name: i.name } : {}) }] : [])),
+    times: STEP_STATUSES.map((s) => { const h = r.status_history?.find((e) => e.status === s); return h ? clock(h.at) : ''; }),
+    preorder: r.is_preorder, paid: r.payment_status === 'paid',
+    ...(r.promised_by ? { promisedBy: clock(r.promised_by) } : {}),
+    rated: !!r.order_ratings?.order_rating,
+    ...(r.order_ratings ? {
+      rating: {
+        ...(r.order_ratings.order_rating ? { order: r.order_ratings.order_rating } : {}),
+        ...(r.order_ratings.rider_rating ? { rider: r.order_ratings.rider_rating } : {}),
+        ...(r.order_ratings.comment ? { commented: true } : {}),
+      },
+    } : {}),
+    ...(() => { const c = r.status_history?.findLast((e) => e.status === 'cancelled'); return c ? { cancelledAt: when(c.at), cancelledOn: longWhen(c.at) } : {}; })(),
     total: r.total_paise / 100, slot: `${dayName(r.slot_date)} · ${r.slot_label}`,
-    payment: db.PAYMENT_METHODS.find((m) => m.id === r.payment_method)?.label ?? r.payment_method, addressId: '',
-    ...(r.delivered_at ? { deliveredAt: when(r.delivered_at) } : {}),
+    ...(r.wallet_paise ? { wallet: r.wallet_paise / 100 } : {}),
+    payment: r.payment_method === 'wallet' ? PROFILE.rows.wallet.label : db.PAYMENT_METHODS.find((m) => m.id === r.payment_method)?.label ?? db.RAZORPAY_METHOD_LABELS[r.payment_method] ?? r.payment_method, addressId: '',
+    ...(r.delivered_at ? { deliveredAt: when(r.delivered_at), deliveredOn: longWhen(r.delivered_at) } : {}),
+    ...(() => {
+      // On time: by the promised minute (instant) or before the slot window closed. Unknown (no promise, odd label): left out.
+      const by = r.promised_by ? new Date(r.promised_by) : r.slot_id ? slotEnd(r.slot_date, r.slot_label) : null;
+      return r.delivered_at && by ? { onTime: new Date(r.delivered_at) <= by } : {};
+    })(),
+    ...(r.order_number ? { orderNumber: String(r.order_number) } : {}),
+    ...(r.subtotal_paise !== undefined ? {
+      bill: {
+        subtotal: r.subtotal_paise / 100, discount: (r.discount_paise ?? 0) / 100, delivery: (r.delivery_paise ?? 0) / 100,
+        handling: (r.handling_paise ?? 0) / 100, rain: (r.rain_paise ?? 0) / 100, deliveryWaived: (r.delivery_fee_waived_paise ?? 0) / 100,
+        ...(r.coupon_code ? { coupon: r.coupon_code } : {}),
+      },
+    } : {}),
     ...(r.cancel_reason ? { cancelReason: r.cancel_reason } : {}),
     ...(a ? { address: { id: '', tag: a.tag ?? '', name: a.name ?? '', line1: a.line1 ?? '', line2: a.line2 ?? '', city: `${a.city ?? ''} ${a.pincode ?? ''}`.trim(), phone: a.phone ?? '' } as Address } : {}),
     ...(r.riders ? { rider: { name: r.riders.name, rating: Number(r.riders.rating), vehicle: r.riders.vehicle ?? '', phone: r.riders.phone ?? '' } } : {}),
@@ -260,7 +341,7 @@ export const api = {
           const p = MOCK_PRODUCTS.find((x) => x.id === id);
           if (!p) return undefined;
           const related = MOCK_PRODUCTS.filter((x) => x.id !== p.id && x.category.some((c) => p.category.includes(c))).slice(0, 6);
-          return { product: p, related, reviews: db.REVIEWS, histogram: [...DETAILS.histogram] };
+          return { product: p, related, reviews: [], histogram: [...DETAILS.histogram] };
         }, 400);
       }
       const d = await rpc<{ product: ProductRow; related: ProductRow[]; histogram: number[]; reviews: ReviewRow[] } | null>('product_detail', { slug: id });
@@ -297,6 +378,13 @@ export const api = {
         categories: f.categories, popular: cards(f.popular), best: cards(f.bestsellers), arrival: cards(f.arrivals), deal: cards(f.deals),
         bundle: { products: cards(f.bundle.products), discount: f.bundle.discount_paise / 100 },
       };
+    },
+    /** Pack sizes: the active products in each of `groups` (live mode; the mock catalogue has none). */
+    packs: async (groups: string[]): Promise<Product[]> => {
+      if (!supabase || !groups.length) return [];
+      const { data, error } = await supabase.from('products').select('id').in('variant_group', groups).eq('is_active', true);
+      if (error) throw new ApiError(error.message, 'network');
+      return cards(await rpc<ProductRow[]>('product_cards', { ids: (data ?? []).map((r) => r.id) }));
     },
     /** Search dropdown. Slim rows, not cached: the product screen loads the full record. */
     suggestions: async (q: string): Promise<Product[]> => {
@@ -338,6 +426,18 @@ export const api = {
     signOut: async () => { await supabase?.auth.signOut(); },
     /** Profile shown in the app for a Supabase user (profiles row is created by the signup trigger). */
     profile: (user: User) => profileOf(user),
+    /** Whether this account has seen onboarding (`profiles.onboarded`); null when signed out or in mock mode. */
+    onboarded: async (): Promise<boolean | null> => {
+      const uid = supabase && (await supabase.auth.getSession()).data.session?.user.id;
+      if (!uid) return null;
+      const { data } = await supabase!.from('profiles').select('onboarded').eq('user_id', uid).maybeSingle();
+      return data?.onboarded ?? null;
+    },
+    /** Records that this account finished onboarding. No-op when signed out or in mock mode. */
+    setOnboarded: async (): Promise<void> => {
+      const uid = supabase && (await supabase.auth.getSession()).data.session?.user.id;
+      if (uid) await supabase!.from('profiles').update({ onboarded: true }).eq('user_id', uid);
+    },
   },
   /** The delivery partner's side. Live mode only: in mock mode nobody is a rider. */
   rider: {
@@ -359,18 +459,24 @@ export const api = {
   cart: {
     /** The cart priced by the server (live mode only). */
     quote: async (items: Record<string, number>, couponCode: string | null): Promise<ServerQuote> => {
-      await syncCart(items);
-      return callFn<ServerQuote>('cart-quote', { coupon_code: couponCode });
+      const gone = await syncCart(items);
+      return { ...(await callFn<ServerQuote>('cart-quote', { coupon_code: couponCode })), gone };
     },
   },
   coupons: {
     /** Offers shown under the coupon field. */
     list: async (): Promise<Coupon[]> => {
       if (!supabase) return mock(() => db.COUPONS, 150);
-      const { data, error } = await supabase.from('coupons_public').select('code, title, detail, min_paise');
+      const { data, error } = await supabase.from('coupons_public').select('code, title, detail, min_paise, type, value, cap_paise, starts_at, expires_at');
       if (error) throw new ApiError(error.message, 'network');
-      // The public view hides type and value; the chips only need code, title and detail.
-      return (data ?? []).map((c): Coupon => ({ code: c.code, title: c.title, detail: c.detail, type: 'flat', value: 0, min: c.min_paise / 100 }));
+      const now = Date.now();
+      // The view lists every active coupon; drop the ones not live yet or expired (validate-coupon would refuse them).
+      return (data ?? [])
+        .filter((c) => (!c.starts_at || Date.parse(c.starts_at) <= now) && (!c.expires_at || Date.parse(c.expires_at) > now))
+        .map((c): Coupon => ({
+          code: c.code, title: c.title, detail: c.detail, type: c.type as Coupon['type'], value: c.type === 'flat' ? c.value / 100 : c.value,
+          cap: c.cap_paise != null ? c.cap_paise / 100 : undefined, min: c.min_paise / 100,
+        }));
     },
     validate: async (code: string, subtotal: number, items: Record<string, number> = {}): Promise<Coupon> => {
       if (!supabase) {
@@ -412,10 +518,11 @@ export const api = {
     place: (payload: Pick<Order, 'items' | 'total' | 'slot' | 'payment' | 'addressId'>) =>
       mock((): Order => ({ id: 'FK-' + (20500 + Math.floor(Math.random() * 400)), placedAt: 'Just now', status: 0, ...payload }), 1100),
     /** Places the order on the server. A retry with the same `idempotencyKey` returns the same order. */
-    placeLive: (o: { addressId: string; slotId: string; slotDate: string; payment: string; couponCode: string | null; idempotencyKey: string }) =>
+    placeLive: (o: { addressId: string; slotId: string; slotDate: string; payment: string; couponCode: string | null; useWallet: boolean; idempotencyKey: string }) =>
       callFn<PlacedOrder>(
         'place-order',
-        { address_id: o.addressId, slot_id: o.slotId, slot_date: o.slotDate, payment_method: o.payment, coupon_code: o.couponCode },
+        // Only whether to use the wallet: the server decides how much (min of balance and total).
+        { address_id: o.addressId, slot_id: o.slotId, slot_date: o.slotDate, payment_method: o.payment, coupon_code: o.couponCode, use_wallet: o.useWallet },
         { 'Idempotency-Key': o.idempotencyKey },
       ),
     verifyPayment: (orderId: string, p: { razorpay_payment_id: string; razorpay_signature: string }) =>
@@ -432,10 +539,14 @@ export const api = {
     /** The person's orders, newest first (live mode). */
     list: async (): Promise<Order[]> => {
       const { data, error } = await supabase!.from('orders')
-        .select('id, public_id, status, placed_at, delivered_at, slot_label, slot_date, payment_method, total_paise, cancel_reason, address, riders(name, rating, vehicle, phone), order_items(product_id, qty)')
+        .select('id, public_id, status, placed_at, delivered_at, slot_label, slot_date, payment_method, total_paise, cancel_reason, address, riders(name, rating, vehicle, phone), order_items(product_id, qty, price_paise, name), status_history, is_preorder, payment_status, promised_by, wallet_paise, order_number::text, slot_id, coupon_code, subtotal_paise, discount_paise, delivery_paise, handling_paise, rain_paise, delivery_fee_waived_paise')
         .order('placed_at', { ascending: false });
       if (error) throw new ApiError(error.message, 'network');
-      return (data as unknown as OrderRow[]).map(toOrder);
+      // Rated orders, asked separately so the order list still loads on a database without the ratings migration.
+      const rated = await supabase!.from('order_ratings').select('order_id, order_rating, rider_rating, comment');
+      type R = { order_id: string; order_rating: number | null; rider_rating: number | null; comment: string | null };
+      const byOrder = new Map(((rated.data ?? []) as R[]).map((r) => [r.order_id, r]));
+      return (data as unknown as OrderRow[]).map((r) => toOrder({ ...r, order_ratings: byOrder.get(r.id) ?? null }));
     },
     /** Calls `onChange` whenever one of the person's orders changes (Realtime). Returns an unsubscribe. */
     watch: (onChange: () => void): (() => void) => {
@@ -453,6 +564,47 @@ export const api = {
     }>('reorder', { order_id: orderId }),
     /** A 1-hour link to the PDF invoice. */
     invoiceUrl: (orderId: string) => callFn<{ url: string }>('generate-invoice', { order_id: orderId }),
+    /** Rates a delivered order once: stars for the order, optionally the delivery partner, a comment and each item. */
+    /**
+     * Rates a delivered order: the parts given now (order stars, partner stars, review). The first
+     * rating inserts the row; later ones only fill parts left empty (`exists` says a row is there). Stars already given are final.
+     */
+    rate: async (orderUuid: string | undefined, r: OrderRating, exists: boolean): Promise<void> => {
+      if (!supabase || !orderUuid) return mock(() => undefined, 600);
+      const uid = (await supabase.auth.getSession()).data.session?.user.id;
+      if (!uid) throw new ApiError('Log in to continue.', 'validation', 'UNAUTHORIZED');
+      const parts = {
+        ...(r.order ? { order_rating: r.order } : {}), ...(r.rider ? { rider_rating: r.rider } : {}), ...(r.comment?.trim() ? { comment: r.comment.trim() } : {}),
+      };
+      if (Object.keys(parts).length) {
+        const { error } = exists
+          ? await supabase.from('order_ratings').update(parts).eq('order_id', orderUuid)
+          : await supabase.from('order_ratings').insert({ order_id: orderUuid, user_id: uid, ...parts });
+        if (error) throw ratingError(error, 'You can rate an order once it’s delivered.');
+      }
+    },
+  },
+  reviews: {
+    /** Rates one product (one review per person, changeable). Only allowed once it has been delivered to them. */
+    submit: async (productId: string, rating: number, author: string, body?: string): Promise<void> => {
+      if (!supabase) return mock(() => undefined, 400);
+      const uid = (await supabase.auth.getSession()).data.session?.user.id;
+      if (!uid) throw new ApiError('Log in to rate this product.', 'validation', 'UNAUTHORIZED');
+      const { error } = await supabase.from('reviews').upsert(
+        { product_id: productId, user_id: uid, author_name: author || null, rating, ...(body?.trim() ? { body: body.trim() } : {}) },
+        { onConflict: 'product_id,user_id' },
+      );
+      if (error) throw ratingError(error, 'You can rate this once it’s been delivered to you.');
+    },
+    /** The stars this person gave each of these products (product id to stars); empty in mock mode or signed out. */
+    mine: async (productIds: string[]): Promise<Record<string, number>> => {
+      if (!supabase || !productIds.length) return {};
+      const uid = (await supabase.auth.getSession()).data.session?.user.id;
+      if (!uid) return {};
+      const { data, error } = await supabase.from('reviews').select('product_id, rating').eq('user_id', uid).in('product_id', productIds);
+      if (error) throw new ApiError(error.message, 'network');
+      return Object.fromEntries((data ?? []).map((r) => [r.product_id as string, r.rating as number]));
+    },
   },
   payments: {
     /** Opens Razorpay checkout. Rejects with PaymentCancelled if the person backs out. */
@@ -471,21 +623,32 @@ export const api = {
     },
   },
   service: {
-    /** Current service mode, then live changes (Realtime). Returns an unsubscribe. */
-    watch: (onMode: (mode: 'normal' | 'rain' | 'closed') => void): (() => void) => {
+    /** Current service mode and instant-delivery window (null when off), then live changes (Realtime). Returns an unsubscribe. */
+    watch: (onStatus: (mode: 'normal' | 'rain' | 'closed', instant: { min: number; max: number } | null) => void): (() => void) => {
       if (!supabase) return () => undefined;
-      supabase.from('service_status').select('mode').single().then(({ data }) => { if (data) onMode(data.mode); });
+      type Row = { mode?: 'normal' | 'rain' | 'closed'; instant_enabled?: boolean; instant_min_minutes?: number; instant_max_minutes?: number };
+      const emit = (r: Row | null) => {
+        if (r?.mode) onStatus(r.mode, r.instant_enabled && r.instant_min_minutes && r.instant_max_minutes ? { min: r.instant_min_minutes, max: r.instant_max_minutes } : null);
+      };
+      // `*` so a database without the instant-delivery migration still answers (instant then stays off).
+      supabase.from('service_status').select('*').single().then(({ data }) => emit(data as Row | null));
       const ch = supabase.channel('service_status')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_status' }, (p) => {
-          const m = (p.new as { mode?: 'normal' | 'rain' | 'closed' }).mode;
-          if (m) onMode(m);
-        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_status' }, (p) => emit(p.new as Row))
         .subscribe();
       return () => { supabase!.removeChannel(ch); };
     },
   },
   user: {
     update: (patch: Partial<UserProfile>) => mock(() => patch, 600),
+  },
+  wallet: {
+    /** The signed-in customer's wallet balance in paise (the signup credit, for now). Mock: a sample balance. */
+    balance: async (): Promise<number> => {
+      if (!supabase) return mock(() => WALLET_SAMPLE_PAISE, 300);
+      const { data, error } = await supabase.rpc('wallet_balance');
+      if (error) throw new ApiError(error.message, 'network');
+      return Number(data ?? 0); // bigint arrives as a JSON number
+    },
   },
   support: {
     reply: (text: string) => mock(() => supportReply(text), 900),

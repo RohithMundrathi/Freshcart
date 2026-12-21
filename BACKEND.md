@@ -46,7 +46,7 @@ Derived from `design-system/components/src/data/catalog.js` and the screens. Eac
 | `profiles` | Profile, greeting, member since | id (= auth.users.id), name, phone, email, created_at |
 | `addresses` | AddressCard, checkout | user, tag (Home/Work), name, line1, line2, city, pincode, phone, default |
 | `categories` | CategoryCard, Listing filter | id slug, label, art, tint, sort |
-| `products` | ProductCard, Details, Listing | slug, name, art, tint, unit, price_paise, mrp_paise, stock, organic, fresh, popularity, tags, origin, description, quality[] , rating and review count (maintained by trigger) |
+| `products` | ProductCard, Details, Listing, cart pack dropdown | slug, name, variant_group + pack_label (each pack size is its own row; same group = packs of one item), art, tint, unit, price_paise, mrp_paise, stock, organic, fresh, popularity, tags, origin, description, quality[] , rating and review count (maintained by trigger) |
 | `product_categories` | product in many categories | product, category |
 | `reviews` | Details reviews, tap-to-rate | product, user, rating 1-5, text, created_at (one per user per product) |
 | `wishlist_items` | Wishlist | user, product |
@@ -66,7 +66,7 @@ Notes: order rows snapshot names, prices and address so later catalogue edits ne
 
 ## Edge Functions
 
-16 functions in `supabase/functions/`, documented with curl examples in `supabase/functions/README.md`. Each verifies the JWT (except the two self-authenticating ones), validates with zod and answers `{ code, message }` errors. All pricing is in `_shared/pricing.ts`.
+Functions in `supabase/functions/`, documented with curl examples in `supabase/functions/README.md`. Each verifies the JWT (except the two self-authenticating ones), validates with zod and answers `{ code, message }` errors. All pricing is in `_shared/pricing.ts`.
 
 | Function | Who | What |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ Notes: order rows snapshot names, prices and address so later catalogue edits ne
 | `validate-coupon` | user | Code, dates, minimum, max uses, per-user limit, first-order |
 | `delivery-slots` | user | Next 5 days with availability (passed, full, shop closed) |
 | `place-order` | user | Re-quote, then the `place_order` SQL function does the atomic part; `Idempotency-Key`; Razorpay order for online payment |
-| `razorpay-webhook` | Razorpay (signature) | captured, failed, refund.processed; idempotent |
+| `razorpay-webhook` | Razorpay (signature) | captured, failed, refund.processed / refund.failed (item refunds first, by refund id or `notes.item_refund_id`; only then the whole order, and only if it is `refund_pending`); idempotent |
 | `verify-payment` | user | Checkout signature check, marks paid |
 | `cancel-order` | owner | While placed or confirmed: stock, slot, coupon back; refund; notification |
 | `update-order-status` | admin / rider | Next status, `status_history`, rider assignment |
@@ -84,6 +84,13 @@ Notes: order rows snapshot names, prices and address so later catalogue edits ne
 | `support-chat` | user | Stores the message, auto-replies through a swappable `ReplyProvider` |
 | `send-push` | database (shared secret) | Expo push for new notifications, honours `notif_prefs`, removes dead tokens |
 | `service-status` | admin | normal / rain / closed; rain notifies the area, leaving rain clears it |
+| `instant-delivery` | admin | Instant delivery on/off and its window in minutes (`service_status.instant_*`); `delivery-slots` then offers `instant` and `place-order` takes `slot_id: 'instant'` (migration `20261221120000_instant_delivery.sql`) |
+| `update-fees` | admin | Delivery fee, free-delivery amount, handling fee and rain fee in `app_settings` (0 turns a fee off); pricing reads them on every quote |
+| `store-hours` | admin | Opening, last same-day order and closing times on `service_status` (HH:MM, opens < last order ≤ closes, one day); slots and checkout read them on every request |
+| `refund-item` | admin | Refunds one item line (or part of its qty) of a delivered, paid order: `refund_order_item_tx` (migration `20261222090000_item_refunds.sql`) locks the order, caps qty at what is left and the total at items-after-discount, and picks the destination: the original payment while the online part covers it (Razorpay refund, `pending` until the webhook), else the wallet (credited at once, `item_refund`). Rows in `order_item_refunds`; a Razorpay failure marks the row `failed` (502, nothing moved, retry) |
+| `update-product` | admin | Price, MRP, units on hand, pack group / size (`variant_group`, `pack_label`; `null` clears) |
+| `admin-products` | admin | `create` (slug id from the name, category link, optional `variant_group` + `pack_label`), `set_active` (hide / restore; hidden products leave every catalogue RPC and checkout refuses them), `delete` (only when no order items and no reviews, else `PRODUCT_IN_USE`; carts and wishlists cascade) |
+| `admin-coupons` | admin | `upsert` (`is_new` true creates, refused with `COUPON_EXISTS` if the code exists; false edits, the code never changes) with the type rules pricing relies on: `pct` 1–90 % with optional `cap_paise` ₹1–₹1,000, `flat` ₹1–₹1,000 in paise, `delivery` value 0; only `pct` has a cap; min ₹0–₹10,000; max uses / per customer null or ≥ 1; ends after starts. `set_active` pauses / resumes. No delete (redemptions reference coupons) |
 | `whatsapp-otp` | Auth (Send SMS hook) | Delivers the phone OTP as a WhatsApp authentication template; no JWT, the hook signature authenticates it |
 
 Order of events: the order SQL lives in migration `20261213120500_orders_ops.sql` (`place_order`, `cancel_order_tx`, `mark_order_paid`, `mark_order_refunded`, `advance_order`, `notify_rain`, `clear_rain_notifications`), callable by the service role only. `place_order` locks product rows in id order, re-checks stock and price, books the slot, redeems the coupon, snapshots address and items, clears the cart and inserts the order in one transaction. Tests: `supabase/tests/database/orders_ops.test.sql` (SQL) and `deno test -A` in `supabase/functions` (128 tests, no database needed).
@@ -141,6 +148,7 @@ Migration `20261213120600_realtime_jobs.sql`, tests in `tests/database/jobs.test
 | `expire-unpaid-orders` | every 5 min | Cancels online orders still unpaid after 30 minutes (stock and slot come back; shows as "Payment failed"). Every 5 minutes rather than nightly, because a nightly run would hold stock until morning. |
 | `prune-rider-locations` | 21:30 daily (03:00 IST) | Deletes locations older than 7 days |
 | `refresh-popularity` | every 15 min | `popularity` = share of the last 30 days' orders containing the product, best seller = 100. Skipped while there are no orders, so the catalogue's starting values stay |
+| `refund-sweep` | every 10 min | Calls the `refund-sweep` function: starts whole-order refunds stuck in `refund_pending` with no `orders.razorpay_refund_id` (cancelled 5+ min ago), reusing a refund Razorpay already has (migration `20261222093000_refund_retry.sql`) |
 | `weather-check` | every 15 min | Calls the `weather-check` function (below); does nothing until the push settings and a service-area location exist |
 
 - **Weather (optional):** `weather-check` (see `supabase/functions/README.md`) writes a pending `rain_suggestions` row when it rains; an admin confirms it through `service-status` (`suggestion_id`), or `WEATHER_AUTO=true` switches rain mode on and off by itself. Set `service_status.latitude/longitude` for the service area (`seed.sql` does it for local dev).
@@ -199,7 +207,7 @@ See `supabase/.env.example`: Razorpay key id, key secret and webhook secret; Exp
 
 Migrations `20261213120000_schema.sql` (tables) and `20261213120100_rls.sql` (RLS, grants, policies). Every table has RLS enabled.
 
-- Public read: categories, product_categories, active products, reviews, delivery_slots, service_status, faqs, app_settings. Coupons are admin-only; clients read the `coupons_public` view (active, code/title/detail/min only).
+- Public read: categories, product_categories, active products, reviews, delivery_slots, service_status, faqs, app_settings. Coupons are admin-only; clients read the `coupons_public` view (active only; code, title, detail, min, type, value, cap, first-order flag, starts/expires since `20261222140000_coupon_admin.sql`, so the app can draw the coupon card).
 - Owner only (`user_id = auth.uid()`): profiles, addresses, wishlist_items, cart_items, notifications (update trips a trigger unless only `read_at` changes), support_threads, support_messages (insert only as `sender = 'user'`).
 - orders, order_items, rider_locations: owner SELECT only. All writes go through Edge Functions with the service role.
 - reviews: insert/update own, only for a product in one of your delivered orders (`has_delivered_product`, SECURITY DEFINER).

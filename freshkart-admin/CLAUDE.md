@@ -1,26 +1,27 @@
 # FreshKart Admin
 
-Web admin for the FreshKart delivery app. Next.js 15 (App Router), TypeScript, Tailwind v4, `@supabase/ssr`, TanStack
+Web admin for the FreshKart delivery app. Next.js 15 (App Router), TypeScript, Astryx design system, `@supabase/ssr`, TanStack
 Query + Table, React Hook Form + Zod. Deploys to Vercel. It talks to the same Supabase project as the mobile app
 (`dnokmbhbrozqxizszxdc`); the backend (migrations, Edge Functions, RLS) lives in the mobile repo, not here.
 
 ## Rules
 
-1. **Only token values.** No hard-coded colours, font sizes, radii, shadows, spacing or durations, and no Tailwind
-   palette classes (`bg-green-500`, `p-[13px]`). Use the token utilities generated from `src/design/tokens.json`:
-   `bg-surface text-ink border-border`, `p-s2 gap-s1-5`, `rounded-lg shadow-sm`, `text-title text-body-sm`,
-   `min-h-touch-min h-control-h`. A missing value goes into `tokens.json`, then `npm run gen:tokens`. Never edit
-   `src/styles/tokens.generated.css`. Charts use `var(--brand)`.
-2. **Reuse FreshKart components.** Buttons, chips, tabs, switches, text fields, badges, dialogs, toasts, skeletons,
-   empty states, the order timeline and the service banner come from `@/ui/fk` (copied unmodified from
-   `design-system/components/src/components`). Do not edit `src/ui/fk/*.jsx`; re-copy it when the design system
-   changes. Admin-only blocks live in `src/ui/admin/` (DataTable, KpiTile, BarChart, SidePanel, FilterBar, StatusBadge).
+1. **Astryx only, styled through the theme.** All UI is Astryx components (`@astryxdesign/core/<Name>`, one import
+   per entry) laid out with their props; follow the Astryx block at the end of this file. No Tailwind, no
+   `className`, no `<div>`, no hard-coded colours or px. The look is the `freshkart` theme (`themes/freshkart/`,
+   built with `npx astryx experimental theme editor`, wired by `src/astryx-themes.ts`, which is generated: never edit
+   it). Change colours, fonts or corners in the theme, never with `:root` overrides. Charts use `var(--color-accent)`.
+   Produce art and the logo are artwork (exempt): use `ProduceArt` from `src/ui/admin/ProduceArt.tsx`.
+2. **Reuse the admin blocks.** `src/ui/admin/` holds the shared Astryx-based blocks: `Shell` (AppShell + SideNav),
+   `PageHeader`, `DataTable` (TanStack + Astryx Table), `SidePanel` (Drawer), `KpiTile`, `StatusBadge`, `FilterBar`,
+   `BarChart` (Recharts), `NotConnected`, `DisabledField`. Grid panels are `Card`s, not `Section`s (a Section bleeds
+   into its parent's padding and overlaps its neighbours).
 3. **Every write goes through an Edge Function or an RLS-checked RPC.** Never `insert`/`update`/`delete` a table from
    the browser, and never put the service role key in this app (only the anon key is public). Use
    `callFunction(name, body)` from `src/lib/functions.ts`. Today's write paths: `update-order-status`, `cancel-order`,
-   `service-status`. Products, coupons, slots, fees, stock, refunds, staff and customer credit have no write path yet:
-   add the function in the mobile repo first. Until then the designed control stays visible but disabled with
-   `title={NOT_CONNECTED}` and a `NotConnectedNote` (`src/ui/admin/NotConnected.tsx`). Never fake a write and never
+   `service-status`, `instant-delivery`, `update-product` (price, MRP, stock), `admin-products` (add, hide/restore, delete a never-ordered product), `update-signup-credit` (new-customer wallet credit), `update-fees` (delivery, free-delivery, handling and rain fees), `store-hours` (opening, last same-day order, closing), `refund-item` (refund an item of a delivered order to the original payment method or the wallet), `admin-coupons` (create, edit, pause/resume a coupon; no delete). Editing product details, photos, reorder levels, slots, approving customer refund requests, staff and customer credit have no write path yet:
+   add the function in the mobile repo first. Until then the designed control stays visible but disabled (Astryx
+   `isDisabled` with `tooltip`/`disabledMessage={NOT_CONNECTED}`) and a `NotConnectedNote` (`src/ui/admin/NotConnected.tsx`). Never fake a write and never
    show invented numbers; use an empty state or an en dash.
 4. **Every page has loading, empty and error states and works at 1280px and on a phone (360px).** Use `Skeleton`,
    `EmptyState` (it offers a retry) and `DataTable`'s `loading`/`error`/`emptyTitle`. Check both widths and both themes.
@@ -42,19 +43,18 @@ Query + Table, React Hook Form + Zod. Deploys to Vercel. It talks to the same Su
   one line in `VIEWS`.
 - Reads are TanStack Query hooks in `queries.ts` using the browser client (RLS decides what an admin sees). Writes are
   hooks in `mutations.ts` that call `callFunction` and invalidate the matching query keys.
-- Forms: React Hook Form + Zod, with the fk `TextField` through `Controller`. Validation problems show next to the
-  field; network or server failures show a toast (`useToast()` from `@/ui/admin/Providers`).
+- Forms: React Hook Form + Zod, with Astryx `TextInput` through `Controller` (prefer it to `NumberInput`, which only
+  commits on blur/Enter; coerce numbers in the schema). Validation problems show next to the field (`status`);
+  network or server failures show a toast (`useToast()` from `@/ui/admin/Providers`, Astryx toasts).
 - Money is integer paise in the database. Show it with `inr()` from `src/lib/format.ts` (whole rupees, `₹1,240`).
-- Copy: sentence case, buttons are verbs, errors say what to do next, no emoji. Badges are uppercase through the
-  `text-overline` style, never typed in caps.
-- The app is wrapped once in `<div className="fk-root" data-theme>` (`ThemeRoot`, theme kept in the `fk-theme` cookie).
-  It is `h-dvh overflow-hidden` because fk overlays are absolutely positioned inside it; scroll inside `<main>`.
-- Server Components may not import `src/ui/fk/*.jsx` directly: go through the `@/ui/fk` barrel (a client boundary).
+- Copy: sentence case, buttons are verbs, errors say what to do next, no emoji.
+- The app is wrapped once in the Astryx `<Theme>` by `ThemeRoot` (light/dark kept in the `fk-theme` cookie, read on the
+  server for the first paint). `Shell` is the one `AppShell`; pages render inside it and never add their own `<main>`.
 
 ## Commands
 
 - `npm run dev` dev server, `npm run build` production build, `npm run typecheck`
-- `npm run gen:tokens` regenerate the Tailwind theme and CSS variables from `src/design/tokens.json`
+- `npx astryx doctor --built .next` after `npm run build`; don't ship if it fails
 - `npm run gen:types` regenerate Supabase types (needs `supabase login`)
 
 ## Environment
@@ -62,3 +62,35 @@ Query + Table, React Hook Form + Zod. Deploys to Vercel. It talks to the same Su
 `.env.local` (copy `.env.example`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Set the same two in Vercel.
 Admins sign in with email and password; create one in the Supabase dashboard and set `app_metadata.role` to `admin`
 (server-side only, never from the client).
+
+<!-- ASTRYX:START -->
+Astryx v0.7.16 · 174 components
+CLI: run every command as `npx astryx <cmd>` (shown below as `astryx ...`).
+
+SETUP (once, in app entry e.g. main.tsx) — without these, components render unstyled:
+  import "@astryxdesign/core/reset.css";
+  import "@astryxdesign/core/astryx.css";
+
+WORKFLOW — start every page from a template, never from scratch:
+1. `astryx build "<idea>"` — names the template to scaffold from and the parts it lacks.
+2. `astryx template <name> <path>` — scaffold it; keep its frame, gap and padding; replace the content.
+3. `astryx template <Block>` for parts it lacks; `astryx component <Name>` to read props before using one.
+Changing an existing page? Keep it: skip step 2 and add blocks/components inside its sections.
+Before you deliver a build, run `astryx doctor --built <dir>`; don't deliver it if it fails.
+
+RULES:
+- No <div> — components handle all layout and spacing.
+- Read `astryx docs layout` before changing a template's frame.
+- Dense data = rows (Table, List/Item), not Card-wrapped lists. Badge = counts only.
+- Style with component props first, then Tailwind utilities backed by tokens. No raw hex/px.
+- THEMES: palettes and custom colors go through the theme, never :root overrides. To make or change a theme (colors, fonts, corners, spacing, a look from a picture), prefer the experimental theme editor over hand-written theme files: `astryx experimental theme editor new <name> --like neutral`, then `editor set <name> <thing> <value>` or `editor how "<what you want>"`; wire it with `astryx theme add <name>`; after each change look at it with `astryx experimental theme editor show <name> --png` and open the PNGs it writes (changes nothing in the app); a theme change is not done until you have looked at the pictures. In code, extend an imported theme to customize it; `theme eject <slug>` only forks source. See `astryx docs theme`.
+- SELF-CHECK: re-read the file; replace any style={{…}}, raw <div>/<span>, imported .css/@apply, or hardcoded/arbitrary value (bg-[#fff], p-[13px]) with the component or a token-backed utility.
+
+`astryx help` lists every command. Key ones beyond the workflow:
+  search "<query>"   find any component / hook / doc / template
+  discover <words>   integrations you could add
+  docs <topic>       getting-started, principles, tokens, theme … (`astryx docs` lists all)
+  docs cli           commands and API reference
+  docs authoring     build an integration package, and every field it holds
+  upgrade --from <old version> --apply   run after a dependency bump
+<!-- ASTRYX:END -->

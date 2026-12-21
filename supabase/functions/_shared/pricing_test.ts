@@ -28,7 +28,7 @@ Deno.test('quote adds delivery and handling below the free-delivery line', () =>
 
 Deno.test('delivery is free at the threshold', () => {
   const q = computeQuote({ lines: [line({ qty: 8, price_paise: 4000 })], coupon: null, settings: { ...settings, free_above_paise: 32000 }, mode: 'normal', now });
-  assertEquals([q.delivery_paise, q.free_delivery, q.amount_to_free_delivery_paise], [0, true, 0]);
+  assertEquals([q.delivery_paise, q.free_delivery, q.amount_to_free_delivery_paise, q.delivery_waived_paise], [0, true, 0, 2500]);
 });
 
 Deno.test('rain fee applies only in rain mode and never to an empty cart', () => {
@@ -85,4 +85,46 @@ Deno.test('coupon rules: dates, uses, per-user limit, first order', () => {
   assertEquals((at(coupon({ first_order_only: true }), { userOrders: 1 }) as { code: string }).code, 'COUPON_FIRST_ORDER');
   assertEquals((at(coupon({ active: false })) as { code: string }).code, 'COUPON_INVALID');
   assertEquals(at(coupon({ max_uses: 10 }), { total: 9 }).ok, true);
+});
+
+// ---------------------------------------------------------------- edge cases around free delivery and coupons
+// Free delivery is decided on the item total BEFORE the coupon: a coupon must never take free delivery away.
+
+Deno.test('cart above the free-delivery line keeps free delivery when a coupon takes it below', () => {
+  // 4 × ₹80 = ₹320 ≥ ₹299; FRESH30 takes ₹96 off → pays ₹224 of items, still no delivery fee.
+  const q = quote([line({ qty: 4, price_paise: 8000, mrp_paise: 9000 })], coupon());
+  assertEquals([q.subtotal_paise, q.discount_paise, q.delivery_paise, q.free_delivery], [32000, 9600, 0, true]);
+  assertEquals(q.total_paise, 32000 - 9600 + 500);
+  assertEquals(q.amount_to_free_delivery_paise, 0);
+});
+
+Deno.test('exactly at the line is free; one paisa under is not', () => {
+  assertEquals(quote([line({ qty: 1, price_paise: 29900 })], null, 'normal', '').delivery_paise, 0);
+  const under = quote([line({ qty: 1, price_paise: 29899 })], null, 'normal', '');
+  assertEquals([under.delivery_paise, under.amount_to_free_delivery_paise], [2500, 1]);
+});
+
+Deno.test('flat coupon bigger than the cart: discount capped, total never negative, fees still charged', () => {
+  const q = quote([line({ qty: 1, price_paise: 16000 })], coupon({ code: 'BIG', type: 'flat', value: 50000, min_paise: 0 }), 'normal', 'BIG');
+  assertEquals([q.discount_paise, q.delivery_paise, q.handling_paise], [16000, 2500, 500]);
+  assertEquals(q.total_paise, 3000);
+});
+
+Deno.test('sold-out line drops the cart below the line: the fee comes back and the coupon minimum is rechecked', () => {
+  const lines = [line({ qty: 3, price_paise: 8000 }), line({ product_id: 'potato', name: 'Potato', qty: 2, price_paise: 5000, stock: 0 })];
+  const q = quote(lines, coupon());
+  // Only tomatoes count: ₹240 < ₹299 → delivery charged; ₹240 ≥ ₹199 → FRESH30 still valid (30% = ₹72).
+  assertEquals([q.subtotal_paise, q.delivery_paise, q.discount_paise], [24000, 2500, 7200]);
+  const tiny = quote([line({ qty: 1, price_paise: 10000 }), line({ product_id: 'potato', name: 'Potato', qty: 5, price_paise: 5000, stock: 0 })], coupon());
+  assertEquals([tiny.subtotal_paise, tiny.discount_paise, tiny.coupon_error?.code], [10000, 0, 'COUPON_MIN_SUBTOTAL']);
+});
+
+Deno.test('rain fee is charged even when delivery is free', () => {
+  const q = quote([line({ qty: 4, price_paise: 8000 })], null, 'rain', '');
+  assertEquals([q.delivery_paise, q.rain_paise, q.total_paise], [0, 2000, 32000 + 500 + 2000]);
+});
+
+Deno.test('free-delivery coupon below the line: no fee and nothing more to add', () => {
+  const q = quote([line({ qty: 1, price_paise: 5000 })], coupon({ code: 'FREEDEL', type: 'delivery', value: 0, min_paise: 0 }), 'normal', 'FREEDEL');
+  assertEquals([q.delivery_paise, q.amount_to_free_delivery_paise, q.discount_paise], [0, 0, 0]);
 });

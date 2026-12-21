@@ -82,6 +82,8 @@ export default function OrderTrackingScreen() {
 
   useEffect(() => {
     if (oid && status !== prev.current && status > 0) toast.show({ type: status === 4 ? 'success' : 'info', ...TRACKING.step(ORDER_STEPS[status], oid) });
+    // Delivered while the person is watching: ask for a rating straight away, like the delivery apps do.
+    if (status === 4 && prev.current >= 0 && prev.current < 4 && !o?.rated && oid) router.push(ROUTES.rateOrder(oid));
     prev.current = status;
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -116,8 +118,12 @@ export default function OrderTrackingScreen() {
   const active = status >= 0 && status < 4;
   const agent = o.rider ?? (supabase ? undefined : AGENT);
   const etas = [...(ui.raining ? TRACKING.eta.rain : TRACKING.eta.normal), TRACKING.eta.delivered];
-  const times = TRACKING.times.map((tm, i) => (i <= status ? tm : ''));
-  const items = o.items.flatMap((i) => { const product = getProduct(i.id); return product ? [{ qty: i.qty, product }] : []; });
+  // Server orders carry real step times; the sample times are for mock orders only.
+  const times = (o.times ?? TRACKING.times).map((tm, i) => (i <= status ? tm : ''));
+  // An instant order shows its promised time; a pre-order arrives in its slot, not in minutes, until it is out for delivery.
+  const arrival = o.promisedBy ? TRACKING.instantBy(o.promisedBy) : o.preorder && status < 3 ? o.slot : etas[Math.max(0, status)];
+  // What was charged for each line (server orders), not today's catalogue price.
+  const items = o.items.flatMap((i) => { const product = getProduct(i.id); return product ? [{ qty: i.qty, product: i.price === undefined ? product : { ...product, price: i.price } }] : []; });
 
   const call = async () => {
     if (!agent) return;
@@ -138,7 +144,7 @@ export default function OrderTrackingScreen() {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text variant="caption" color="inkMuted">{delivered ? TRACKING.labels.delivered : cancelled ? TRACKING.labels.status : TRACKING.labels.arrival}</Text>
                 <Text variant="titleLg" color={cancelled ? 'errorInk' : 'ink'} accessibilityLiveRegion="polite">
-                  {cancelled ? TRACKING.labels.cancelled : delivered ? (o.deliveredAt || TRACKING.deliveredAtFallback) : etas[Math.max(0, status)]}
+                  {cancelled ? TRACKING.labels.cancelled : delivered ? (o.deliveredAt || TRACKING.deliveredAtFallback) : arrival}
                 </Text>
                 {live && away != null && !rider.stale ? <Text variant="caption" color="brandInk">{TRACKING.live.away(away)}</Text> : null}
               </View>
@@ -148,6 +154,15 @@ export default function OrderTrackingScreen() {
             <View style={{ height: 1, backgroundColor: colors.border, marginVertical: space.s1_5 + space.s0_5 / 2 }} />
             <OrderTimeline steps={ORDER_STEPS} current={status} times={times} cancelled={cancelled} />
           </View>
+
+          {delivered && !o.rated ? (
+            <Card title={TRACKING.rate.cta}>
+              <View style={{ gap: space.s1_5 }}>
+                <Text variant="bodySm" color="inkMuted">{TRACKING.rate.ctaBody}</Text>
+                <Button icon="star" onPress={() => router.push(ROUTES.rateOrder(o.id))}>{TRACKING.rate.cta}</Button>
+              </View>
+            </Card>
+          ) : null}
 
           {status === 3 && agent ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1_5, padding: space.s2, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg }}>
@@ -173,7 +188,11 @@ export default function OrderTrackingScreen() {
               </View>
             ))}
             <View style={{ height: 1, backgroundColor: colors.border, marginVertical: space.s1 }} />
-            <BillRow label={TRACKING.paidVia(o.payment)} value={formatINR(o.total)} strong />
+            {o.wallet && o.wallet < o.total ? <BillRow label={TRACKING.wallet} value={`− ${formatINR(o.wallet)}`} tone="brand" /> : null}
+            <BillRow
+              label={o.paid === false ? TRACKING.toPay(o.payment) : TRACKING.paidVia(o.payment)}
+              value={formatINR(o.wallet && o.wallet < o.total ? o.total - o.wallet : o.total)} strong
+            />
           </Card>
 
           <Card title={TRACKING.deliveringTo}>

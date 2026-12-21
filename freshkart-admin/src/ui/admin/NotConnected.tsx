@@ -1,4 +1,4 @@
-import { Icon } from '@/ui/fk';
+import { Text } from '@astryxdesign/core/Text';
 
 /**
  * Some designed actions have no backend yet (no table or Edge Function). Show the control disabled, with
@@ -6,6 +6,4 @@ import { Icon } from '@/ui/fk';
  */
 export const NOT_CONNECTED = 'Not connected to the backend yet';
 
-export const NotConnectedNote = ({ what = 'This action' }: { what?: string }) => (
-  <p className="flex items-center gap-s0-5 text-caption text-ink-muted"><Icon name="info" size={14} />{what} is not connected to the backend yet.</p>
-);
+export const NotConnectedNote = ({ what = 'This action' }: { what?: string }) => <Text type="supporting">{`${what} not connected to the backend yet.`}</Text>;

@@ -10,6 +10,10 @@ export interface ShopStatus {
   opens_at: string;
   closes_at: string;
   last_order_at: string;
+  /** Instant delivery (admin setting). Missing means off. */
+  instant_enabled?: boolean;
+  instant_min_minutes?: number;
+  instant_max_minutes?: number;
 }
 export interface SlotRow { id: string; label: string; note: string | null; cutoff_hour: number; capacity: number }
 export type SlotReason = 'passed' | 'full' | 'closed';
@@ -35,6 +39,26 @@ export function addDays(date: string, n: number): string {
 export function isShopOpen(s: ShopStatus, now: Date): boolean {
   const { minutes } = istNow(now);
   return s.mode !== 'closed' && minutes >= toMin(s.opens_at) && minutes < toMin(s.last_order_at);
+}
+
+export const INSTANT_ID = 'instant';
+export interface InstantOption { id: typeof INSTANT_ID; label: string; note: string; min_minutes: number; max_minutes: number }
+
+/**
+ * The instant option, or null when the admin has it off or the shop is not taking same-day orders. Rain keeps the same
+ * window (rain_delay is free text, not minutes) and only says so in the note.
+ */
+export function instantOption(s: ShopStatus, now: Date): InstantOption | null {
+  if (!s.instant_enabled || !isShopOpen(s, now)) return null;
+  const min = s.instant_min_minutes ?? 5;
+  const max = s.instant_max_minutes ?? 10;
+  return {
+    id: INSTANT_ID,
+    label: `Instant · ${min === max ? min : `${min}–${max}`} min`,
+    note: s.mode === 'rain' ? 'May take longer in the rain' : 'Straight from the store',
+    min_minutes: min,
+    max_minutes: max,
+  };
 }
 
 const dayLabel = (date: string, i: number) => {

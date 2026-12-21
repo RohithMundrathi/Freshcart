@@ -60,6 +60,7 @@ export default function OnboardingScreen() {
 
   const finish = useCallback(() => {
     user.finishOnboarding();
+    api.auth.setOnboarded().catch(() => undefined); // signed out: useAuthSync records it on the next sign-in
     router.replace(user.loggedIn ? ROUTES.home : ROUTES.login);
   }, [router, user]);
 

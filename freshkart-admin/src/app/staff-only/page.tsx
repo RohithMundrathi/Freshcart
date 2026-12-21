@@ -1,13 +1,24 @@
+import { Card } from '@astryxdesign/core/Card';
+import { Center } from '@astryxdesign/core/Center';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 import { SignOutButton } from './SignOutButton';
 
 export default function StaffOnly() {
   return (
-    <main className="grid h-full place-items-center overflow-y-auto p-s2">
-      <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-s3 text-center shadow-md">
-        <h1 className="text-title-lg">Staff only</h1>
-        <p className="mb-s3 mt-s1 text-body text-ink-muted">This console is for FreshKart staff. Your account does not have access. If you should, ask a super admin to add you.</p>
-        <SignOutButton />
-      </div>
-    </main>
+    <VStack as="main" height="100%" isScrollable>
+      <Center height="100%" padding={2}>
+        <Card width="100%" maxWidth={384} padding={3} elevation="med">
+          <VStack gap={3} hAlign="center">
+            <VStack gap={1} hAlign="center">
+              <Heading level={1} justify="center">Staff only</Heading>
+              <Text color="secondary" justify="center">This console is for FreshKart staff. Your account does not have access. If you should, ask a super admin to add you.</Text>
+            </VStack>
+            <SignOutButton />
+          </VStack>
+        </Card>
+      </Center>
+    </VStack>
   );
 }

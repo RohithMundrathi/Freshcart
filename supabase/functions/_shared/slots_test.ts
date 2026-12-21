@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { addDays, computeSlots, isShopOpen, istNow, type ShopStatus, type SlotRow } from './slots.ts';
+import { addDays, computeSlots, instantOption, isShopOpen, istNow, type ShopStatus, type SlotRow } from './slots.ts';
 
 const slots: SlotRow[] = [
   { id: 's1', label: '7 – 9 AM', note: null, cutoff_hour: 7, capacity: 2 },
@@ -39,4 +39,14 @@ Deno.test('opening hours and last order time close the shop', () => {
   assertEquals(isShopOpen(status, new Date('2026-12-14T00:00:00Z')), false); // 05:30 IST, before opening
   assertEquals(isShopOpen(status, new Date('2026-12-14T00:30:00Z')), true); // 06:00 IST
   assertEquals(isShopOpen(status, new Date('2026-12-14T16:00:00Z')), false); // 21:30 IST, last order passed
+});
+
+Deno.test('instant option: only when switched on and the shop takes same-day orders', () => {
+  const on: ShopStatus = { ...status, instant_enabled: true, instant_min_minutes: 5, instant_max_minutes: 10 };
+  assertEquals(instantOption(on, at11), { id: 'instant', label: 'Instant · 5–10 min', note: 'Straight from the store', min_minutes: 5, max_minutes: 10 });
+  assertEquals(instantOption(status, at11), null); // off by default
+  assertEquals(instantOption({ ...on, mode: 'closed' }, at11), null);
+  assertEquals(instantOption(on, new Date('2026-12-14T16:30:00Z')), null); // 22:00 IST, after the last order time
+  assertEquals(instantOption({ ...on, mode: 'rain' }, at11)?.note, 'May take longer in the rain');
+  assertEquals(instantOption({ ...on, instant_min_minutes: 8, instant_max_minutes: 8 }, at11)?.label, 'Instant · 8 min');
 });

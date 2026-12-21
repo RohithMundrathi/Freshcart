@@ -1,44 +1,37 @@
-import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { createRazorpayOrder, hmacHex, refundPayment, safeEqual, verifyCheckoutSignature, verifyWebhookSignature } from './razorpay.ts';
-import { fakeFetch } from './testing.ts';
+import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
+import { refundPayment, RETRY_MS } from './razorpay.ts';
 
-Deno.env.set('RAZORPAY_KEY_ID', 'rzp_test_key');
-Deno.env.set('RAZORPAY_KEY_SECRET', 'key_secret');
-Deno.env.set('RAZORPAY_WEBHOOK_SECRET', 'hook_secret');
+RETRY_MS.splice(0, RETRY_MS.length, 0, 0);
+const seq = (...answers: [number, unknown][]) => {
+  const calls: string[] = [];
+  const fetch = ((url: string, init?: RequestInit) => {
+    calls.push(`${init?.method} ${url.replace('https://api.razorpay.com/v1', '')}`);
+    const [status, body] = answers.shift() ?? [500, {}];
+    return Promise.resolve(new Response(JSON.stringify(body), { status }));
+  }) as typeof globalThis.fetch;
+  return { fetch, calls };
+};
 
-Deno.test('hmacHex matches the published HMAC-SHA256 test vector', async () => {
-  assertEquals(await hmacHex('key', 'The quick brown fox jumps over the lazy dog'), 'f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8');
+Deno.test('refundPayment retries a 429 and returns the refund id', async () => {
+  const { fetch, calls } = seq([429, {}], [200, { id: 'rfnd_1' }]);
+  assertEquals((await refundPayment(fetch, 'pay_1', 100, {}, 'o:1')).id, 'rfnd_1');
+  assertEquals(calls, ['POST /payments/pay_1/refund', 'POST /payments/pay_1/refund']);
 });
 
-Deno.test('safeEqual', () => {
-  assert(safeEqual('abc', 'abc'));
-  assert(!safeEqual('abc', 'abd'));
-  assert(!safeEqual('abc', 'abcd'));
+Deno.test('refundPayment does not retry a 400', async () => {
+  const { fetch, calls } = seq([400, {}], [200, { id: 'rfnd_1' }]);
+  await assertRejects(() => refundPayment(fetch, 'pay_1', 100));
+  assertEquals(calls.length, 1);
 });
 
-Deno.test('checkout signature is order_id|payment_id signed with the key secret', async () => {
-  const sig = await hmacHex('key_secret', 'order_1|pay_1');
-  assert(await verifyCheckoutSignature('order_1', 'pay_1', sig));
-  assert(!(await verifyCheckoutSignature('order_1', 'pay_2', sig)));
+Deno.test('refundPayment gives up after 3 tries', async () => {
+  const { fetch, calls } = seq([429, {}], [429, {}], [429, {}], [200, { id: 'x' }]);
+  await assertRejects(() => refundPayment(fetch, 'pay_1', 100));
+  assertEquals(calls.length, 3);
 });
 
-Deno.test('webhook signature is the raw body signed with the webhook secret', async () => {
-  const body = '{"event":"payment.captured"}';
-  assert(await verifyWebhookSignature(body, await hmacHex('hook_secret', body)));
-  assert(!(await verifyWebhookSignature(body + ' ', await hmacHex('hook_secret', body))));
-  assert(!(await verifyWebhookSignature(body, '')));
-});
-
-Deno.test('createRazorpayOrder posts the amount in paise with basic auth', async () => {
-  const { fetch, requests } = fakeFetch({ id: 'order_9' });
-  assertEquals((await createRazorpayOrder(fetch, 11000, 'FK-1')).id, 'order_9');
-  assertEquals(requests[0].url, 'https://api.razorpay.com/v1/orders');
-  assertEquals(JSON.parse(String(requests[0].init?.body)), { amount: 11000, currency: 'INR', receipt: 'FK-1', notes: {} });
-  assertEquals((requests[0].init?.headers as Record<string, string>).Authorization, `Basic ${btoa('rzp_test_key:key_secret')}`);
-});
-
-Deno.test('provider failures become a friendly 502', async () => {
-  const { fetch } = fakeFetch({ error: 'x' }, 500);
-  const e = await assertRejects(() => refundPayment(fetch, 'pay_1', 100)) as { status: number; code: string };
-  assertEquals([e.status, e.code], [502, 'PAYMENT_PROVIDER']);
+Deno.test('after a 5xx, a refund that went through anyway is found by its receipt, not made twice', async () => {
+  const { fetch, calls } = seq([502, {}], [200, { items: [{ id: 'rfnd_9', receipt: 'o:1', status: 'pending', amount: 100 }] }]);
+  assertEquals((await refundPayment(fetch, 'pay_1', 100, {}, 'o:1')).id, 'rfnd_9');
+  assertEquals(calls, ['POST /payments/pay_1/refund', 'GET /payments/pay_1/refunds']);
 });

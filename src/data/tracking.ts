@@ -21,11 +21,20 @@ export const TRACKING = {
   },
   times: ['9:42 AM', '9:44 AM', '10:05 AM', '12:48 PM', '1:21 PM'],
   deliveredAtFallback: '1:21 PM',
+  /** Instant orders: the latest promised arrival instead of the generic ETA list. */
+  instantBy: (time: string) => `By ${time}`,
   labels: { delivered: 'Delivered at', status: 'Status', arrival: 'Estimated arrival', cancelled: 'Cancelled' },
   rainNote: `Heavy rain on the route. ${AGENT.name.split(' ')[0]} is riding safely — thanks for your patience.`,
   agent: { message: 'Message delivery partner', call: (n: string) => `Call ${n}` },
   items: (n: number) => `Items · ${n}`,
   paidVia: (m: string) => `Paid via ${m}`,
+  toPay: (m: string) => `To pay · ${m}`,
+  wallet: 'Wallet',
+  rate: {
+    cta: 'Rate your order',
+    ctaBody: 'Tell us how it went. It takes 10 seconds.',
+  },
+
   deliveringTo: 'Delivering to',
   cancel: 'Cancel order',
   confirm: {

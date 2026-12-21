@@ -41,7 +41,7 @@ export function FloatingCartSummary({ count, total, items = [], onPress, cta = '
   const thumbsWidth = thumbs.length * SPEC.thumb - Math.max(0, thumbs.length - 1) * SPEC.overlap;
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={`${count} items, ${formatINR(total)}. ${cta}`} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={`${count} item${count === 1 ? '' : 's'}, ${formatINR(total)}. ${cta}`} onPress={onPress}
       style={[
         {
           flexDirection: 'row', alignItems: 'center', gap: space.s1_5, height: SPEC.height, paddingLeft: space.s2, paddingRight: space.s1,

@@ -1,12 +1,16 @@
+import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 import type { ReactNode } from 'react';
 
-/** Title block on the left, actions (buttons, tabs) on the right; wraps on a phone. */
+/** Page h1 and subtitle on the left, actions (buttons, tabs) on the right; wraps on a phone. */
 export const PageHeader = ({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) => (
-  <header className="mb-s3 flex flex-wrap items-center gap-s2">
-    <div className="min-w-[280px] flex-1">
-      <h1 className="text-title-lg">{title}</h1>
-      {subtitle && <p className="mt-px text-body-sm text-ink-muted">{subtitle}</p>}
-    </div>
+  <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+    <VStack gap={0.5}>
+      <Heading level={1}>{title}</Heading>
+      {subtitle && <Text type="supporting">{subtitle}</Text>}
+    </VStack>
     {children}
-  </header>
+  </HStack>
 );

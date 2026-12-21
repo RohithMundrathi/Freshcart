@@ -5,7 +5,8 @@ import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
 /** Row measurements from the web spec (`fk-listrow`). */
-const SPEC = { minHeight: 56, tile: 40 } as const;
+export const LIST_ROW_SPEC = { minHeight: 56, tile: 40 } as const;
+const SPEC = LIST_ROW_SPEC;
 
 export interface ListRowProps {
   icon: IconName;
@@ -21,7 +22,7 @@ export interface ListRowProps {
   checked?: boolean;
 }
 
-/** Settings-style row: 40px icon tile, label with optional note, and a chevron or custom control. */
+/** Settings-style row: 40px tinted icon circle, label with optional note, and a chevron or custom control. */
 export function ListRow({ icon, label, sub, onPress, right, tone, checked }: ListRowProps) {
   const { colors, space, radius } = useTheme();
   const danger = tone === 'danger';
@@ -34,8 +35,8 @@ export function ListRow({ icon, label, sub, onPress, right, tone, checked }: Lis
         backgroundColor: pressed ? colors.surfaceSunken : 'transparent',
       })}
     >
-      <View style={{ width: SPEC.tile, height: SPEC.tile, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: danger ? colors.errorSubtle : colors.surfaceSunken }}>
-        <Icon name={icon} size={20} color={danger ? 'errorInk' : 'ink'} />
+      <View style={{ width: SPEC.tile, height: SPEC.tile, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: danger ? colors.errorSubtle : colors.brandSubtle }}>
+        <Icon name={icon} size={20} color={danger ? 'errorInk' : 'brandInk'} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} color={danger ? 'errorInk' : 'ink'} style={{ fontFamily: FONT_FAMILY['600'] }}>{label}</Text>

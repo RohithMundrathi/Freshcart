@@ -13,6 +13,17 @@ Deno.test('delivery-slots returns 5 days with availability and the first open sl
   assertEquals(r.days.length, 5);
   assertEquals(r.days[0].slots.map((s: { available: boolean }) => s.available), [false, true, true]);
   assertEquals(r.first_available, { date: '2026-12-14', slot_id: 's3' });
+  assertEquals(r.instant, null); // instant delivery is off unless an admin turns it on
+});
+
+Deno.test('delivery-slots offers instant delivery from the admin setting, not when closed', async () => {
+  const t = baseTables();
+  Object.assign(t.service_status[0], { instant_enabled: true, instant_min_minutes: 5, instant_max_minutes: 10 });
+  const r = await (await handler(post({}), testDeps(fakeDb(t).db))).json();
+  assertEquals(r.instant, { id: 'instant', label: 'Instant · 5–10 min', note: 'Straight from the store', min_minutes: 5, max_minutes: 10 });
+  assertEquals(r.days[0].slots.length, 3); // scheduled slots unchanged
+  t.service_status[0].mode = 'closed';
+  assertEquals((await (await handler(post({}), testDeps(fakeDb(t).db))).json()).instant, null);
 });
 
 Deno.test('delivery-slots counts live orders against capacity', async () => {

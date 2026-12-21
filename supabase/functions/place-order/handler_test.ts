@@ -35,6 +35,13 @@ Deno.test('place-order prices on the server: amounts sent by the app are ignored
   assertEquals(p.user_id, U);
 });
 
+Deno.test('place-order saves the waived delivery fee on a free-delivery order', async () => {
+  const t = tables({ cart_items: [{ ...cartRow(), qty: 8 }], orders: [{ id: 'o1', user_id: U, delivery_fee_waived_paise: 0 }] });
+  const { db } = fakeDb(t, { place_order: () => placed() });
+  assertEquals((await handler(post(order), testDeps(db))).status, 200);
+  assertEquals(t.orders[0].delivery_fee_waived_paise, 2500);
+});
+
 Deno.test('place-order marks a pre-order when the shop is closed', async () => {
   const t = tables({ service_status: [{ mode: 'closed', opens_at: '06:00:00', closes_at: '23:00:00', last_order_at: '21:30:00' }] });
   const { db, rpcCalls } = fakeDb(t, { place_order: () => placed() });
@@ -78,6 +85,14 @@ Deno.test('place-order creates a Razorpay order for online payment', async () =>
   assertEquals(t.orders[0].razorpay_order_id, 'order_rzp1');
 });
 
+Deno.test('place-order: a concurrent retry that lost the race returns the Razorpay order already saved, not its own', async () => {
+  const { fetch } = fakeFetch({ id: 'order_rzp_late' });
+  const { db, tables: t } = fakeDb(tables({ orders: [] }), { place_order: () => placed({ payment_method: 'upi' }) });
+  t.orders.push({ id: 'o1', razorpay_order_id: 'order_rzp_first' }); // the twin request saved its order first
+  const out = await (await handler(post({ ...order, payment_method: 'upi' }), testDeps(db, { fetch }))).json();
+  assertEquals([out.razorpay_order_id, t.orders[0].razorpay_order_id], ['order_rzp_first', 'order_rzp_first']);
+});
+
 Deno.test('place-order gives stock back when Razorpay is down', async () => {
   const { fetch } = fakeFetch({}, 500);
   const { db, rpcCalls } = fakeDb(tables(), { place_order: () => placed({ payment_method: 'card' }), cancel_order_tx: () => ({ changed: true }) });
@@ -98,4 +113,35 @@ Deno.test('place-order passes the Idempotency-Key to the transaction', async () 
   const { db, rpcCalls } = fakeDb(tables(), { place_order: () => placed() });
   await handler(post(order, { 'Idempotency-Key': 'abc-12345' }), testDeps(db));
   assertEquals(rpcCalls[0].args.p.idempotency_key, 'abc-12345');
+});
+
+Deno.test('place-order passes use_wallet as a yes/no only; the app cannot send an amount', async () => {
+  const { db, rpcCalls } = fakeDb(tables(), { place_order: () => placed() });
+  await handler(post({ ...order, use_wallet: true, wallet_paise: 99999 }), testDeps(db));
+  assertEquals(rpcCalls[0].args.p.use_wallet, true);
+  assertEquals('wallet_paise' in rpcCalls[0].args.p, false);
+  await handler(post(order), testDeps(db));
+  assertEquals(rpcCalls[1].args.p.use_wallet, false);
+  assertEquals((await handler(post({ ...order, use_wallet: 'yes' }), testDeps(db))).status, 400);
+});
+
+Deno.test('place-order: wallet covers the whole bill, so no Razorpay order', async () => {
+  const { db } = fakeDb(tables(), { place_order: () => placed({ payment_method: 'wallet', payment_status: 'paid', wallet_paise: 11000 }) });
+  const out = await (await handler(post({ ...order, payment_method: 'upi', use_wallet: true }), testDeps(db))).json();
+  assertEquals([out.payment_method, out.payment_status, out.wallet_paise, out.amount_paise, out.razorpay_order_id], ['wallet', 'paid', 11000, 0, null]);
+});
+
+Deno.test('place-order: wallet covers part, Razorpay is asked for the remainder only', async () => {
+  const { fetch, requests } = fakeFetch({ id: 'order_rzp2' });
+  const { db, tables: t } = fakeDb(tables({ orders: [{ id: 'o1' }] }), { place_order: () => placed({ payment_method: 'upi', payment_status: 'pending', wallet_paise: 5000 }) });
+  const out = await (await handler(post({ ...order, payment_method: 'upi', use_wallet: true }), testDeps(db, { fetch }))).json();
+  assertEquals([out.total_paise, out.wallet_paise, out.amount_paise, out.razorpay_order_id], [11000, 5000, 6000, 'order_rzp2']);
+  assertEquals(JSON.parse(String(requests[0].init?.body)).amount, 6000);
+  assertEquals(t.orders[0].razorpay_order_id, 'order_rzp2');
+});
+
+Deno.test('place-order: wallet covers part of a COD order, the rest is due on delivery', async () => {
+  const { db } = fakeDb(tables(), { place_order: () => placed({ payment_status: 'cod_due', wallet_paise: 5000 }) });
+  const out = await (await handler(post({ ...order, use_wallet: true }), testDeps(db))).json();
+  assertEquals([out.payment_status, out.amount_paise, out.razorpay_order_id], ['cod_due', 6000, null]);
 });

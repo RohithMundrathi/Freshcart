@@ -22,7 +22,16 @@ export function useAuthSync() {
       const { login, logout } = useUserStore.getState();
       if (session) {
         // Deferred: Auth callbacks must not await other Supabase calls directly.
-        setTimeout(() => { api.auth.profile(session.user).then(login).catch(() => undefined); }, 0);
+        setTimeout(() => {
+          api.auth.profile(session.user).then(login).catch(() => undefined);
+          // The account's own addresses replace whatever this device had (demo data or another account's).
+          api.addresses.list().then(useUserStore.getState().setAddresses).catch(() => undefined);
+          // Onboarding is once per account: either side having seen it counts.
+          api.auth.onboarded().then((seen) => {
+            if (seen) useUserStore.getState().finishOnboarding();
+            else if (seen === false && useUserStore.getState().onboarded) api.auth.setOnboarded().catch(() => undefined);
+          }).catch(() => undefined);
+        }, 0);
         return;
       }
       logout();

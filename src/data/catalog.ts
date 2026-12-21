@@ -1,4 +1,4 @@
-import type { Category, RawProduct, Coupon, Address, Slot, PaymentMethod, Order, Notification, Review, Faq, UserProfile, OnboardingSlide } from '../models/types';
+import type { Category, RawProduct, Coupon, Address, Slot, PaymentMethod, Order, Notification, Faq, UserProfile, OnboardingSlide } from '../models/types';
 
 // Sample data — kept apart from UI. Replace with API responses (see api/client.js). Prices are illustrative.
 
@@ -67,6 +67,18 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
   { id: 'cod', label: 'Cash on delivery', detail: 'Pay cash or UPI at your door', icon: 'cash' },
 ];
 
+/** Live mode: nothing is saved on the account yet, so no linked handles or card numbers (the sample ones above are demo data). */
+export const LIVE_PAYMENT_METHODS: PaymentMethod[] = [
+  PAYMENT_METHODS[0],
+  { id: 'card', label: 'Credit / debit card', detail: 'Visa, Mastercard, RuPay', icon: 'card' },
+  PAYMENT_METHODS[4],
+];
+
+/** Labels for the instruments the Razorpay webhook can record on an order (the customer may switch method inside Razorpay). */
+export const RAZORPAY_METHOD_LABELS: Record<string, string> = {
+  netbanking: 'Netbanking', mobile_wallet: 'Wallet', emi: 'EMI', paylater: 'Pay later',
+};
+
 export const ORDER_STEPS: string[] = ['Order placed', 'Confirmed', 'Packed', 'Out for delivery', 'Delivered'];
 
 export const AGENT = { name: 'Ravi Kumar', rating: 4.9, vehicle: 'TS 09 EK 4821', phone: '+91 90000 12345', deliveries: 1840 };
@@ -85,12 +97,6 @@ export const NOTIFICATIONS: Notification[] = [
   { id: 'n4', kind: 'delivery', title: 'Delivered', body: 'Order FK-20377 was delivered at 8:12 AM. Rate your items.', time: 'Yesterday', read: true },
   { id: 'n5', kind: 'offer', title: 'Weekend basket deal', body: 'Buy any 5 vegetables and get coriander free.', time: '2 days ago', read: true },
   { id: 'n6', kind: 'order', title: 'Refund processed', body: '₹48 refunded to your UPI for a missing lemon pack.', time: '4 days ago', read: true },
-];
-
-export const REVIEWS: Review[] = [
-  { id: 'r1', name: 'Ananya S.', rating: 5, date: '2 days ago', text: 'Firm, bright and lasted the whole week in the fridge. Better than my local market.' },
-  { id: 'r2', name: 'Karthik M.', rating: 4, date: '1 week ago', text: 'Good quality. One or two were slightly soft but replacement was instant.' },
-  { id: 'r3', name: 'Priya R.', rating: 5, date: '2 weeks ago', text: 'Love that I can see which farm it comes from. Tastes properly fresh.' },
 ];
 
 export const FAQS: Faq[] = [

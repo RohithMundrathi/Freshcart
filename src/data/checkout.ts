@@ -27,6 +27,11 @@ export const CHECKOUT = {
   addressSheet: 'Select delivery address',
   addAddress: 'Add new address',
   addressAdded: 'New address added',
+  wallet: {
+    use: (balance: string) => `Use wallet balance (${balance})`,
+    covers: 'Covers this whole order',
+    off: (amount: string) => `${amount} off this order`,
+  },
   button: {
     pay: (amount: string) => `Pay ${amount}`, cod: 'Place Order', preorder: 'Pre-order', preorderPay: (amount: string) => `Pre-order · ${amount}`,
   },

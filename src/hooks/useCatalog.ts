@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { HomeFeed } from '../models/types';
-import { useToast } from '../state';
+import { useToast, useUIStore } from '../state';
 
 export type CatalogStatus = 'loading' | 'ready' | 'empty' | 'error';
 
@@ -13,6 +13,7 @@ const NO_FEED: HomeFeed = { categories: [], popular: [], best: [], arrival: [], 
  */
 export function useCatalog() {
   const toast = useToast();
+  const version = useUIStore((s) => s.catalogVersion);
   const [feed, setFeed] = useState<HomeFeed>(NO_FEED);
   const [status, setStatus] = useState<CatalogStatus>('loading');
   const [refreshing, setRefreshing] = useState(false);
@@ -46,7 +47,8 @@ export function useCatalog() {
     if (alive.current && mine === seq.current) setRefreshing(false);
   }, [toast]);
 
-  useEffect(() => { load('initial'); }, [load]);
+  // `version` changes after a rating moves a product's stars: reload quietly (no skeleton once there is data).
+  useEffect(() => { load('initial'); }, [load, version]);
 
   return { feed, categories: feed.categories, status, refreshing, reload: () => load('initial'), refresh: () => load('refresh') };
 }

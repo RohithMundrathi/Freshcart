@@ -22,6 +22,10 @@ const BUSINESS: Record<string, [number, string]> = {
   ORDER_NOT_FOUND: [404, 'We couldn’t find that order.'],
   NOT_CANCELLABLE: [409, 'This order can’t be cancelled any more.'],
   STATUS_CONFLICT: [409, 'Someone else just updated this order. Refresh and try again.'],
+  ITEM_NOT_FOUND: [404, 'We couldn’t find that item.'],
+  NOT_REFUNDABLE: [409, 'Only items on a delivered, paid order can be refunded.'],
+  QTY_TOO_HIGH: [409, 'That’s more than is left to refund on this item. Refresh and try again.'],
+  REFUND_TOO_HIGH: [409, 'That would refund more than the items cost on this order.'],
 };
 
 /** Returns `data`, or throws: a known business error becomes an HttpError, anything else is rethrown (500). */

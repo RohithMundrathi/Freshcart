@@ -3,7 +3,22 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { inr, when } from '@/lib/format';
-import { Button, Chip, EmptyState, Skeleton, Switch } from '@/ui/fk';
+import { Avatar } from '@astryxdesign/core/Avatar';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Divider } from '@astryxdesign/core/Divider';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Grid } from '@astryxdesign/core/Grid';
+import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Icon } from '@astryxdesign/core/Icon';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
+import { StackItem } from '@astryxdesign/core/Stack';
+import { Switch } from '@astryxdesign/core/Switch';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
+import { ArrowDownTrayIcon, ExclamationTriangleIcon } from '@heroicons/react/20/solid';
 import { DataTable } from '@/ui/admin/DataTable';
 import { DisabledField } from '@/ui/admin/DisabledField';
 import { FilterBar } from '@/ui/admin/FilterBar';
@@ -14,20 +29,18 @@ import { CUSTOMER_LIMIT, SEGMENT_TEXT, useCustomers, type Customer, type Segment
 
 const SEGMENTS: Segment[] = ['New', 'Repeat', 'VIP', 'At risk'];
 const TONE: Record<Segment, Tone> = { New: 'info', Repeat: 'success', VIP: 'warning', 'At risk': 'danger' };
-const initials = (c: Customer) => (c.name || c.email || '?').split(/[\s@]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 
-const Avatar = ({ c, big }: { c: Customer; big?: boolean }) => (
-  <span className={`fk-avatar ${big ? 'size-s6 text-title' : 'size-s4 text-caption'}`}>{initials(c)}</span>
-);
+// Astryx Avatar derives the initials from this name (first letters of the first and last words).
+const CustomerAvatar = ({ c, big }: { c: Customer; big?: boolean }) => <Avatar name={c.name || c.email || '?'} size={big ? 48 : 32} tooltip={false} />;
 
 const columns: ColumnDef<Customer, any>[] = [
   { id: 'name', header: 'Customer', accessorFn: (c) => c.name ?? '', cell: ({ row: { original: c } }) => (
-    <span className="flex items-center gap-s1-5"><Avatar c={c} /><span><b className="block">{c.name || 'No name'}</b><span className="text-caption text-ink-muted">{c.phone || c.email || '–'}</span></span></span>
+    <HStack gap={1.5} vAlign="center"><CustomerAvatar c={c} /><VStack gap={0}><Text weight="bold">{c.name || 'No name'}</Text><Text type="supporting">{c.phone || c.email || '–'}</Text></VStack></HStack>
   ) },
-  { accessorKey: 'orders', header: 'Orders', cell: (c) => <span className="tabular-nums">{c.getValue()}</span> },
-  { accessorKey: 'spent', header: 'Lifetime value', cell: (c) => <b className="tabular-nums">{inr(c.getValue())}</b> },
+  { accessorKey: 'orders', header: 'Orders', cell: (c) => <Text hasTabularNumbers>{c.getValue()}</Text> },
+  { accessorKey: 'spent', header: 'Lifetime value', cell: (c) => <Text weight="bold" hasTabularNumbers>{inr(c.getValue())}</Text> },
   { accessorKey: 'last', header: 'Last order', cell: (c) => (c.getValue() ? when(c.getValue()) : '–') },
-  { id: 'wallet', header: 'Wallet', enableSorting: false, cell: () => <span title={NOT_CONNECTED}>–</span> },
+  { accessorKey: 'wallet', header: 'Wallet', cell: (c) => <Text hasTabularNumbers>{inr(c.getValue())}</Text> },
   { accessorKey: 'segment', header: 'Segment', cell: (c) => <StatusBadge tone={TONE[c.getValue() as Segment]}>{c.getValue()}</StatusBadge> },
 ];
 
@@ -48,75 +61,81 @@ export function CustomersView() {
   const recent = all.filter((c) => c.last && Date.now() - new Date(c.last).getTime() <= 30 * 864e5).length;
   const repeat = buyers.length ? Math.round((buyers.filter((c) => c.orders >= 2).length / buyers.length) * 100) : null;
   const subtitle = data ? `${data.total.toLocaleString('en-IN')} customers · ${recent} ordered in the last 30 days · ${repeat === null ? '–' : `${repeat}%`} repeat rate` : undefined;
+  const count = (n: number) => (isPending ? '' : ` · ${n}`);
 
-  if (error) return <><PageHeader title="Customers" /><EmptyState art="basket" icon="alert" title="We could not load customers" message="Check your connection and try again." action="Try again" onAction={() => refetch()} /></>;
+  if (error) return (
+    <VStack gap={2}>
+      <PageHeader title="Customers" />
+      <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load customers" description="Check your connection and try again." actions={<Button label="Try again" onClick={() => refetch()} />} />
+    </VStack>
+  );
 
   return (
-    <>
+    <VStack gap={2}>
       <PageHeader title="Customers" subtitle={subtitle}>
-        <span title={NOT_CONNECTED}><Button variant="secondary" size="sm" icon="download" disabled>Export</Button></span>
+        <Button variant="secondary" size="sm" icon={<Icon icon={ArrowDownTrayIcon} />} label="Export" isDisabled tooltip={NOT_CONNECTED} />
       </PageHeader>
-      <div className="flex flex-col gap-s2">
-        <FilterBar search={q} onSearch={setQ} placeholder="Search name, phone or email">
-          <Chip active={!seg} onClick={() => setSeg(null)} count={isPending ? undefined : ` · ${all.length}`}>All</Chip>
-          {SEGMENTS.map((s) => <Chip key={s} active={seg === s} onClick={() => setSeg(seg === s ? null : s)} count={isPending ? undefined : ` · ${all.filter((c) => c.segment === s).length}`}>{s}</Chip>)}
-        </FilterBar>
-        <p className="text-caption text-ink-muted">
-          {SEGMENT_TEXT}
-          {data?.capped && ` Showing the newest ${CUSTOMER_LIMIT} of ${data.total.toLocaleString('en-IN')} customers; counts and segments cover these only.`}
-          {data?.ordersCapped && ' Order history is capped at 1,000 orders, so very active customers may be undercounted.'}
-        </p>
-        <div className="flex flex-wrap items-start gap-s2">
-          <div className="min-w-0 flex-[999_1_520px]">
-            <DataTable columns={columns} data={rows} getRowId={(c) => c.user_id} loading={isPending} onRowClick={(c) => setSel(c.user_id)}
-              emptyTitle={all.length ? 'No customers match' : 'No customers yet'} emptyMessage={all.length ? 'Try a different search or segment.' : 'Customers appear here after they sign up.'} />
-          </div>
-          <aside aria-label="Customer details" className="flex min-w-0 flex-1 basis-[340px] flex-col gap-s2 rounded-lg border border-border bg-surface p-s3 shadow-sm">
-            {isPending ? <Skeleton variant="card" /> : !picked ? (
-              <p className="text-body-sm text-ink-muted">Select a customer to see their orders.</p>
+      <FilterBar search={q} onSearch={setQ} placeholder="Search name, phone or email">
+        {/* Toggle buttons, not a SegmentedControl: clicking the active segment again clears it. */}
+        <Button size="sm" variant={!seg ? 'primary' : 'secondary'} label={`All${count(all.length)}`} onClick={() => setSeg(null)} />
+        {SEGMENTS.map((s) => <Button key={s} size="sm" variant={seg === s ? 'primary' : 'secondary'} label={`${s}${count(all.filter((c) => c.segment === s).length)}`} onClick={() => setSeg(seg === s ? null : s)} />)}
+      </FilterBar>
+      <Text type="supporting" as="p">
+        {SEGMENT_TEXT}
+        {data?.capped && ` Showing the newest ${CUSTOMER_LIMIT} of ${data.total.toLocaleString('en-IN')} customers; counts and segments cover these only.`}
+        {data?.ordersCapped && ' Order history is capped at 1,000 orders, so very active customers may be undercounted.'}
+      </Text>
+      <HStack gap={2} wrap="wrap" vAlign="start">
+        <StackItem size="fill">
+          <DataTable columns={columns} data={rows} getRowId={(c) => c.user_id} loading={isPending} onRowClick={(c) => setSel(c.user_id)}
+            emptyTitle={all.length ? 'No customers match' : 'No customers yet'} emptyMessage={all.length ? 'Try a different search or segment.' : 'Customers appear here after they sign up.'} />
+        </StackItem>
+        <Card width={340} padding={3}>
+          <VStack as="aside" aria-label="Customer details" gap={2}>
+            {isPending ? <Skeleton height={160} /> : !picked ? (
+              <Text type="supporting">Select a customer to see their orders.</Text>
             ) : (
               <>
-                <div className="flex items-center gap-s1-5">
-                  <Avatar c={picked} big />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-title">{picked.name || 'No name'}</h2>
-                    <span className="text-caption text-ink-muted">Customer since {new Date(picked.created_at).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}{picked.email && ` · ${picked.email}`}</span>
-                    {picked.phone && <div className="text-caption text-ink-muted">{picked.phone}</div>}
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-s1">
+                <HStack gap={1.5} vAlign="center">
+                  <CustomerAvatar c={picked} big />
+                  <VStack gap={0.5}>
+                    <Heading level={2}>{picked.name || 'No name'}</Heading>
+                    <Text type="supporting">{`Customer since ${new Date(picked.created_at).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}${picked.email ? ` · ${picked.email}` : ''}`}</Text>
+                    {picked.phone && <Text type="supporting">{picked.phone}</Text>}
+                  </VStack>
+                </HStack>
+                <Grid columns={3} gap={1}>
                   {([[picked.orders, 'orders'], [picked.orders ? inr(picked.avg) : '–', 'avg order'], [picked.refunds, 'refunds']] as const).map(([v, l]) => (
-                    <div key={l} className="rounded-md bg-surface-sunken p-s1-5 text-center"><div className="text-price tabular-nums">{v}</div><div className="text-caption text-ink-muted">{l}</div></div>
+                    <Card key={l} variant="muted" padding={1.5}>
+                      <VStack gap={0} hAlign="center"><Text type="large" weight="semibold" hasTabularNumbers>{v}</Text><Text type="supporting">{l}</Text></VStack>
+                    </Card>
                   ))}
-                </div>
-                <div>
-                  <b className="text-body-sm">Recent orders</b>
-                  {picked.recent.length === 0 ? <p className="text-body-sm text-ink-muted">No orders yet.</p> : (
-                    <ul className="mt-s0-5 divide-y divide-border text-body-sm">
+                </Grid>
+                <VStack gap={0.5}>
+                  <Text type="label">Recent orders</Text>
+                  {picked.recent.length === 0 ? <Text type="supporting">No orders yet.</Text> : (
+                    <List density="compact" edge="flush" hasDividers>
                       {picked.recent.map((o) => (
-                        <li key={o.id} className="flex items-center justify-between gap-s1 py-s1">
-                          <span><b>{o.public_id}</b><span className="block text-caption text-ink-muted">{when(o.placed_at)} · {o.status.replace(/_/g, ' ')}</span></span>
-                          <span className="tabular-nums">{inr(o.total_paise)}</span>
-                        </li>
+                        <ListItem key={o.id} label={o.public_id} description={`${when(o.placed_at)} · ${o.status.replace(/_/g, ' ')}`}
+                          endContent={<Text hasTabularNumbers>{inr(o.total_paise)}</Text>} />
                       ))}
-                    </ul>
+                    </List>
                   )}
-                </div>
-                <div className="flex flex-col gap-s1 border-t border-border pt-s1-5">
+                </VStack>
+                <Divider />
+                <VStack gap={1}>
                   <DisabledField label="Add store credit" prefix="₹" value="" />
                   <NotConnectedNote what="Store credit" />
-                </div>
-                <div className="flex items-center justify-between gap-s1-5" title={NOT_CONNECTED}>
-                  <span><b className="block text-label">Block ordering</b><span className="text-caption text-ink-muted">For fraud or abuse only.</span></span>
-                  <span inert className="opacity-60"><Switch checked={false} onChange={() => {}} label="Block ordering" /></span>
-                </div>
+                </VStack>
+                <Switch label="Block ordering" description="For fraud or abuse only." value={false} onChange={() => {}} isDisabled disabledMessage={NOT_CONNECTED}
+                  labelPosition="start" labelSpacing="spread" width="100%" />
                 <NotConnectedNote what="Blocking an account" />
-                <Link href="/orders" className="fk-btn fk-btn--secondary fk-btn--sm no-underline">View all orders</Link>
+                <Button variant="secondary" size="sm" label="View all orders" href="/orders" as={Link} />
               </>
             )}
-          </aside>
-        </div>
-      </div>
-    </>
+          </VStack>
+        </Card>
+      </HStack>
+    </VStack>
   );
 }

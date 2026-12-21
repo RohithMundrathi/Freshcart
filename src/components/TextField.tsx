@@ -27,11 +27,13 @@ export interface TextFieldProps extends Pick<
   code?: boolean;
   /** Names the field when there is no visible `label`. */
   accessibilityLabel?: string;
+  /** A review box: two control heights tall, wraps and grows. */
+  multiline?: boolean;
 }
 
 /** 48px field with a visible label, optional icon or prefix, help text and an error state. Inputs are 16px so iOS never zooms. */
 export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldProps>(function TextField(
-  { label, value, onChangeText, placeholder, prefix, icon, help, error, code, accessibilityLabel, editable = true, ...input }, ref,
+  { label, value, onChangeText, placeholder, prefix, icon, help, error, code, accessibilityLabel, multiline, editable = true, ...input }, ref,
 ) {
   const { colors, space, radius, size, type } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -49,7 +51,8 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldPro
       >
         <View
           style={{
-            flexDirection: 'row', alignItems: 'center', gap: space.s1 + space.s0_5 / 2, height: size.controlH, paddingHorizontal: space.s1_5 + space.s0_5 / 2,
+            flexDirection: 'row', alignItems: multiline ? 'stretch' : 'center', gap: space.s1 + space.s0_5 / 2, paddingHorizontal: space.s1_5 + space.s0_5 / 2,
+            ...(multiline ? { minHeight: size.controlH * 2, paddingVertical: space.s1_5 } : { height: size.controlH }),
             borderRadius: radius.md, borderWidth: 1, borderStyle: code ? 'dashed' : 'solid', backgroundColor: colors.surface, opacity: editable ? 1 : 0.45,
             borderColor: error ? colors.error : focused ? colors.brand : colors.borderStrong,
           }}
@@ -66,6 +69,8 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldPro
             value={value}
             onChangeText={onChangeText}
             editable={editable}
+            multiline={multiline}
+            textAlignVertical={multiline ? 'top' : undefined}
             placeholder={placeholder}
             placeholderTextColor={colors.inkSubtle}
             selectionColor={colors.brand}
@@ -75,7 +80,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, TextFieldPro
             accessibilityLabel={label ?? accessibilityLabel}
             accessibilityHint={error ? undefined : help}
             style={{
-              flex: 1, minWidth: 0, height: '100%', padding: 0, includeFontPadding: false,
+              flex: 1, minWidth: 0, height: multiline ? undefined : '100%', padding: 0, includeFontPadding: false,
               fontFamily: FONT_FAMILY[code && value ? '600' : '400'], fontSize: type.subtitle.fontSize, color: colors.ink, letterSpacing: code && value ? 1 : 0,
             }}
           />

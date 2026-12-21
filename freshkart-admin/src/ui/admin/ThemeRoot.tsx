@@ -1,13 +1,15 @@
 'use client';
+import { Theme } from '@astryxdesign/core/theme';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { defaultThemeSlug, themes } from '@/astryx-themes';
 
-type Theme = 'light' | 'dark';
-const Ctx = createContext<{ theme: Theme; toggle: () => void }>({ theme: 'light', toggle: () => {} });
+type Mode = 'light' | 'dark';
+const Ctx = createContext<{ theme: Mode; toggle: () => void }>({ theme: 'light', toggle: () => {} });
 export const useTheme = () => useContext(Ctx);
 
-/** The one fk-root wrapper. h-dvh + overflow-hidden because fk overlays (dialog, toasts) are absolutely positioned inside it. */
-export function ThemeRoot({ initial, children }: { initial: Theme; children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(initial);
+/** The FreshKart Astryx theme, in the mode kept in the `fk-theme` cookie (read on the server so the first paint is right). */
+export function ThemeRoot({ initial, children }: { initial: Mode; children: ReactNode }) {
+  const [theme, setTheme] = useState<Mode>(initial);
   const toggle = useCallback(() => {
     const next = theme === 'light' ? 'dark' : 'light';
     document.cookie = `fk-theme=${next}; path=/; max-age=31536000; samesite=lax`;
@@ -15,7 +17,7 @@ export function ThemeRoot({ initial, children }: { initial: Theme; children: Rea
   }, [theme]);
   return (
     <Ctx.Provider value={{ theme, toggle }}>
-      <div className="fk-root relative h-dvh overflow-hidden bg-bg text-ink" data-theme={theme}>{children}</div>
+      <Theme theme={themes[defaultThemeSlug]} mode={theme}>{children}</Theme>
     </Ctx.Provider>
   );
 }

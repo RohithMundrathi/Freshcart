@@ -50,7 +50,7 @@ function NavTab({ item, active, badge, onPress }: { item: NavItem; active: boole
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={badge > 0 ? `${item.label}, ${badge} items` : item.label}
+      accessibilityLabel={badge > 0 ? `${item.label}, ${badge} item${badge === 1 ? '' : 's'}` : item.label}
       style={{ flex: 1, minHeight: size.touchMin, alignItems: 'center', justifyContent: 'center', gap: space.s0_5 }}
     >
       <Animated.View

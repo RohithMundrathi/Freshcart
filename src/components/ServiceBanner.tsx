@@ -63,7 +63,8 @@ export function ServiceBanner({ mode, variant = 'banner', title, message, meta, 
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : 'alert'}
-      accessibilityLabel={[title ?? d.title, message ?? d.message, meta, action].filter(Boolean).join('. ')}
+      // Parts may already end in a full stop; drop it so the join doesn't read "slower..".
+      accessibilityLabel={[title ?? d.title, message ?? d.message, meta, action].filter(Boolean).map((s) => String(s).replace(/\.$/, '')).join('. ')}
       onPress={onPress}
       disabled={!onPress}
       style={{
