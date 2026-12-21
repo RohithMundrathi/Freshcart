@@ -84,10 +84,13 @@ export default function ProfileScreen() {
     );
   }
 
+  // Real savings on delivered orders: MRP vs price, coupon discounts and waived delivery fees.
+  const saved = orders.list.filter((o) => o.status === 4 && o.bill)
+    .reduce((s, o) => s + Math.max(0, o.bill!.mrpTotal - o.bill!.subtotal) + o.bill!.discount + o.bill!.deliveryWaived, 0);
   const stats: ProfileStat[] = [
     { value: orders.list.length, label: PROFILE.stats.orders, onPress: () => router.navigate(ROUTES.orders) },
     { value: wish.ids.length, label: PROFILE.stats.wishlist, onPress: () => router.push(ROUTES.wishlist) },
-    { value: PROFILE.saved, label: PROFILE.stats.saved },
+    { value: formatINR(saved), label: PROFILE.stats.saved },
   ];
   const R = PROFILE.rows;
   // Staggered entrance: each block rises a beat after the one above (Reveal shows instantly under reduce-motion).

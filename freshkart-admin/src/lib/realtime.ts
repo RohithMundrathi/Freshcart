@@ -4,9 +4,9 @@ import { createClient } from '@/lib/supabase/browser';
 
 /**
  * Refetch these queries whenever the table changes. Only tables in the supabase_realtime publication emit events:
- * orders, rider_locations, notifications, support_messages, service_status, rain_suggestions. RLS still applies.
+ * orders, rider_locations, notifications, support_messages, support_threads, service_status, rain_suggestions. RLS still applies.
  */
-export function useRealtimeInvalidate(table: 'orders' | 'service_status', keys: string[][]) {
+export function useRealtimeInvalidate(table: 'orders' | 'service_status' | 'support_messages' | 'support_threads', keys: string[][]) {
   const qc = useQueryClient();
   const id = useId();
   const dep = keys.map((k) => k.join('.')).join('|');

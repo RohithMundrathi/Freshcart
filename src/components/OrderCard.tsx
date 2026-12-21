@@ -4,9 +4,8 @@ import { ORDER_STEPS } from '../data/catalog';
 import { ORDERS } from '../data/orders';
 import { formatINR } from '../models/product';
 import type { Order, Product } from '../models/types';
-import { FONT_FAMILY, useTheme } from '../theme';
+import { useTheme } from '../theme';
 import { Badge } from './Badge';
-import { Icon } from './Icon';
 import { OrderTimeline } from './OrderTimeline';
 import { ProduceArt } from './ProduceArt';
 import { Rating } from './Rating';
@@ -67,19 +66,11 @@ export function OrderCard({ order: o, products, onOpen, onRate, actions }: Order
               <View style={divider} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s3 }}>
                 <Pressable accessibilityRole="button" accessibilityLabel={ORDERS.rateLabel(o.rating?.order)} onPress={() => onRate(o)} hitSlop={hit} style={{ minHeight: size.controlHSm, flexDirection: 'row', alignItems: 'center', gap: space.s1 }}>
-                  {o.rating?.order ? (
-                    <>
-                      <Text variant="caption" color="inkMuted">{ORDERS.yourRating}</Text>
-                      <Rating value={o.rating.order} stars size={SPEC.star} />
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="star-fill" size={SPEC.star} color="accent" />
-                      <Text variant="bodySm" color="brandStrong" style={{ fontFamily: FONT_FAMILY['600'] }}>{ORDERS.rateOrder}</Text>
-                    </>
-                  )}
+                  <Text variant="caption" color="inkMuted">{ORDERS.yourRating}</Text>
+                  <Rating value={o.rating?.order ?? 0} stars size={SPEC.star} />
                 </Pressable>
-                {o.rider && (o.rating?.order || o.rating?.rider) ? (
+                {/* Both ratings show before and after rating: empty stars until rated. */}
+                {o.rider ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={ORDERS.rateRiderLabel(o.rating?.rider)} onPress={() => onRate(o, 'delivery')} hitSlop={hit} style={{ minHeight: size.controlHSm, flexDirection: 'row', alignItems: 'center', gap: space.s1 }}>
                     <Text variant="caption" color="inkMuted">{ORDERS.deliveryRating}</Text>
                     <Rating value={o.rating?.rider ?? 0} stars size={SPEC.star} />

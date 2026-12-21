@@ -12,6 +12,12 @@ export const ORDER_SUMMARY = {
   deliveredOn: (at?: string) => (at ? `Order delivered on ${at}` : 'Order delivered'),
   cancelledOn: (at?: string) => (at ? `Order cancelled on ${at}` : 'Order cancelled'),
   onTime: 'On time',
+  refund: {
+    done: (amount: string, method: string) => `Refund of ${amount} to ${method} completed`,
+    pending: (amount: string, method: string) => `Refund of ${amount} to ${method} in progress · usually 5–7 working days`,
+    wallet: (amount: string) => `${amount} returned to your FreshKart wallet`,
+    none: 'No payment was taken for this order',
+  },
   by: (rider: string) => `by ${rider}`,
   yourRating: 'Your rating', deliveryRating: 'Delivery',
   rateLabel: (n: number) => (n ? `Your rating ${n} of 5. Rate order` : 'Rate order'),

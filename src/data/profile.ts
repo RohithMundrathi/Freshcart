@@ -7,11 +7,10 @@ export const PROFILE = {
   title: 'Profile',
   skeletons: 3,
   /** Demo figure from the reference; there is no savings ledger yet. */
-  saved: '₹1,240',
   stats: { orders: 'Orders', wishlist: 'Wishlist', saved: 'Saved' },
   shopping: 'Shopping',
   rows: {
-    orders: { label: 'My orders', sub: 'Track, reorder, invoices' },
+    orders: { label: 'My orders', sub: 'Track, reorder, rate' },
     wishlist: { label: 'Wishlist', sub: (n: number) => `${n} saved items` },
     addresses: { label: 'Manage addresses', sub: (n: number) => `${n} saved` },
     wallet: { label: 'FreshKart wallet', sub: (amount: string) => `${amount} balance` },

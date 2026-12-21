@@ -17,7 +17,7 @@ export const CART = {
   billTitle: 'Bill details',
   bill: {
     itemTotal: 'Item total', mrp: (v: string) => `MRP ${v}`, coupon: 'Coupon discount', delivery: 'Delivery fee', free: 'FREE',
-    handling: 'Handling charge', wallet: 'Wallet', rain: 'Rain fee', rainNote: '100% goes to your delivery partner', toPay: 'To pay',
+    handling: 'Platform fee', wallet: 'Wallet', rain: 'Rain fee', rainNote: '100% goes to your delivery partner', toPay: 'To pay',
     saving: (v: string) => `You’re saving ${v} on this order`,
   },
   savedForLater: (n: number) => `Saved for later (${n})`,

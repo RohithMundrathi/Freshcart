@@ -9,13 +9,17 @@ import type { LatLng } from '../models/geo';
  * is cached too. A found destination is also reported to the server once (first report wins there), which is what lets
  * the server tell the customer "arriving" when the rider is within 50 m.
  */
-export function useDestination(orderId: string | undefined, address: string | undefined): LatLng | null {
+/**
+ * `address` is a list of candidates, most precise first (full address, then street and area). The first one the geocoder
+ * finds wins; a building name alone often isn't found. Never fall back to city level: a pin in the wrong place is worse than none.
+ */
+export function useDestination(orderId: string | undefined, address: string[] | undefined): LatLng | null {
   const [dest, setDest] = useState<LatLng | null>(null);
   useEffect(() => {
     setDest(null);
     if (!orderId || !address) return;
     let on = true;
-    const key = `freshkart.geocode.${orderId}`;
+    const key = `freshkart.geocode.v2.${orderId}`; // v2: candidates; earlier single-string misses aren't reused
     const sentKey = `freshkart.dest-sent.${orderId}`;
     const report = async (v: LatLng | null) => {
       if (!v || (await AsyncStorage.getItem(sentKey))) return;
@@ -28,8 +32,11 @@ export function useDestination(orderId: string | undefined, address: string | un
         let v: LatLng | null;
         if (hit) v = JSON.parse(hit);
         else {
-          const [r] = await Location.geocodeAsync(address);
-          v = r ? { lat: r.latitude, lng: r.longitude } : null;
+          v = null;
+          for (const a of address) {
+            const [r] = await Location.geocodeAsync(a).catch(() => []);
+            if (r) { v = { lat: r.latitude, lng: r.longitude }; break; }
+          }
           await AsyncStorage.setItem(key, JSON.stringify(v));
         }
         if (on) setDest(v);
@@ -37,6 +44,6 @@ export function useDestination(orderId: string | undefined, address: string | un
       } catch { /* geocoder or server unavailable: no destination marker, no arrival alert; retried on the next open */ }
     })();
     return () => { on = false; };
-  }, [orderId, address]);
+  }, [orderId, address?.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   return dest;
 }

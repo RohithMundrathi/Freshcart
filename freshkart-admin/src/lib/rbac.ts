@@ -9,7 +9,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 /** One cell of the Team & roles table: full, read-only, nothing, a limited scope, or a refund ceiling in paise. */
 export type Access = 'full' | 'view' | 'none' | 'reports' | 'stock' | { upToPaise: number };
-export type Permission = 'orders' | 'products' | 'stock' | 'refunds' | 'offers' | 'reports' | 'team';
+export type Permission = 'orders' | 'products' | 'stock' | 'refunds' | 'support' | 'offers' | 'reports' | 'team';
 
 const A = (super_admin: Access, operations: Access, inventory: Access, support: Access, finance: Access): Record<Role, Access> =>
   ({ super_admin, operations, inventory, support, finance });
@@ -20,6 +20,7 @@ export const PERMISSIONS: { key: Permission; label: string; access: Record<Role,
   { key: 'products', label: 'Add & edit products, prices', access: A('full', 'none', 'full', 'none', 'none') },
   { key: 'stock', label: 'Adjust stock', access: A('full', 'none', 'full', 'none', 'none') },
   { key: 'refunds', label: 'Approve refunds', access: A('full', { upToPaise: 50_000 }, 'none', { upToPaise: 20_000 }, 'full') },
+  { key: 'support', label: 'Reply to customer chats', access: A('full', 'none', 'none', 'full', 'none') },
   { key: 'offers', label: 'Coupons & service modes', access: A('full', 'full', 'none', 'none', 'none') },
   { key: 'reports', label: 'Reports & payouts', access: A('full', 'reports', 'stock', 'none', 'full') },
   { key: 'team', label: 'Manage team', access: A('full', 'none', 'none', 'none', 'none') },
@@ -37,7 +38,7 @@ export const canEdit = (role: Role, p: Permission) => { const a = access(role, p
 
 // Customers are not a row in the table: whoever can see orders can see the people who placed them.
 const SECTION_PERMISSION: Record<SectionKey, Permission | null> = {
-  dashboard: null, reports: 'reports', orders: 'orders', riders: 'orders', refunds: 'refunds', products: 'products', inventory: 'stock',
+  dashboard: null, reports: 'reports', orders: 'orders', riders: 'orders', refunds: 'refunds', support: 'support', products: 'products', inventory: 'stock',
   customers: 'orders', offers: 'offers', delivery: 'offers', team: 'team',
 };
 export const canOpen = (role: Role, section: SectionKey) => { const p = SECTION_PERMISSION[section]; return p === null || canView(role, p); };

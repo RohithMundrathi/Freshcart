@@ -13,12 +13,13 @@ import { RefundsView } from '@/features/refunds/components/RefundsView';
 import type { SectionKey } from '@/features/registry';
 import { ReportsView } from '@/features/reports/components/ReportsView';
 import { RidersView } from '@/features/riders/components/RidersView';
+import { SupportView } from '@/features/support/components/SupportView';
 import { TeamView } from '@/features/team/components/TeamView';
 import { requireStaff } from '@/lib/auth';
 import { canOpen } from '@/lib/rbac';
 
 const VIEWS: Record<SectionKey, ComponentType> = {
-  dashboard: DashboardView, reports: ReportsView, orders: OrdersView, riders: RidersView, refunds: RefundsView,
+  dashboard: DashboardView, reports: ReportsView, orders: OrdersView, riders: RidersView, refunds: RefundsView, support: SupportView,
   products: ProductsView, inventory: InventoryView, customers: CustomersView, offers: OffersView, delivery: DeliveryView, team: TeamView,
 };
 

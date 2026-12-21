@@ -2,7 +2,8 @@
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { useCan } from '@/ui/admin/RoleProvider';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 import { inr, when } from '@/lib/format';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Badge } from '@astryxdesign/core/Badge';
@@ -63,12 +64,21 @@ export function OrdersView() {
   useRealtimeInvalidate('orders', [['orders']]);
   const orders = useOrders();
   const riders = useRiders();
-  const [search, setSearch] = useState('');
+  // ?q=FK-…&open=<id> (the Support inbox links here) prefills the search and opens that order.
+  const params = useSearchParams();
+  const [search, setSearch] = useState(() => params.get('q') ?? '');
   const [status, setStatus] = useState('all');
   const [date, setDate] = useState('all');
   const [slot, setSlot] = useState('all');
   const [pay, setPay] = useState('all');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => params.get('open'));
+  // A later link while already on Orders (the new-order toast's View) opens that order too.
+  useEffect(() => {
+    const open = params.get('open');
+    if (!open) return;
+    setOpenId(open);
+    setSearch(params.get('q') ?? '');
+  }, [params]);
 
   const riderName = useMemo(() => new Map((riders.data ?? []).map((r) => [r.id, r.name])), [riders.data]);
   const all = orders.data ?? [];
@@ -172,7 +182,7 @@ function OrderPanel({ order, riderName, onClose }: { order: OrderRow | null; rid
         <VStack gap={2}>
           {/* The long number customers read from the app's order summary. */}
           <Text type="label">{`No. ${order.order_number}`}</Text>
-          <Text type="supporting">{`Placed ${when(order.placed_at)} · ${order.payment_method.toUpperCase()} (${order.payment_status}) · ${itemCount(order)} ${itemCount(order) === 1 ? 'item' : 'items'}`}</Text>
+          <Text type="supporting">{`Placed ${when(order.placed_at)} · ${order.payment_method.toUpperCase()} (${order.status === 'cancelled' && order.payment_status === 'cod_due' ? 'no payment was taken' : order.payment_status}) · ${itemCount(order)} ${itemCount(order) === 1 ? 'item' : 'items'}`}</Text>
           {order.status === 'cancelled'
             ? <Banner status="error" title={order.cancel_reason || 'This order was cancelled.'} />
             : (
@@ -216,7 +226,7 @@ function OrderPanel({ order, riderName, onClose }: { order: OrderRow | null; rid
             <Line label="Subtotal" v={order.subtotal_paise} />
             {order.discount_paise > 0 && <Line label={`Discount${order.coupon_code ? ` (${order.coupon_code})` : ''}`} v={-order.discount_paise} />}
             <Line label="Delivery" v={order.delivery_paise} />
-            <Line label="Handling" v={order.handling_paise} />
+            <Line label="Platform fee" v={order.handling_paise} />
             {order.rain_paise > 0 && <Line label="Rain fee" v={order.rain_paise} />}
             <HStack hAlign="between" paddingBlockStart={0.5}>
               <Text type="large" weight="semibold">Total</Text>

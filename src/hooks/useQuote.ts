@@ -15,6 +15,7 @@ async function ensure(key: string, items: Record<string, number>, code: string |
   const s = useQuoteStore.getState();
   if (s.key === key && (s.status === 'loading' || s.status === 'ready')) return;
   s.set({ key, status: 'loading', error: '' });
+  serverCleared = false;
   try {
     const quote = await api.cart.quote(items, code);
     if (quote.gone?.length) {
@@ -51,6 +52,18 @@ function syncPrices(quote: ServerQuote): string[] {
   return notices;
 }
 
+/** True once the server cart has been emptied for the current empty spell, so several mounted screens clear it once. */
+let serverCleared = false;
+
+/** The local cart is empty: delete the person's cart_items too (the server prices and orders that copy), once. */
+async function clearServerCart() {
+  if (serverCleared) return;
+  serverCleared = true;
+  // The next non-empty cart must sync again even if it matches the last priced one.
+  refreshQuote();
+  try { await api.cart.clear(); } catch { serverCleared = false; }
+}
+
 /** Re-prices after something changed on the server side (a failed order, a slot that filled up), or when a price screen opens. */
 export const refreshQuote = () => useQuoteStore.getState().set({ key: '' });
 
@@ -83,8 +96,8 @@ export function useQuote() {
   const empty = cart.totals.count === 0;
 
   useEffect(() => {
-    if (!live || !user.loggedIn || empty) return;
-    const t = setTimeout(() => { ensure(key, cart.items, code); }, DEBOUNCE_MS);
+    if (!live || !user.loggedIn) return;
+    const t = setTimeout(() => { if (empty) clearServerCart(); else ensure(key, cart.items, code); }, DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [live, user.loggedIn, empty, key, doneKey]); // eslint-disable-line react-hooks/exhaustive-deps
 

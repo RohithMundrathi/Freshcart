@@ -86,7 +86,7 @@ function ServiceControl() {
       <View style={{ gap: space.s0_5 }}>
         {line('Subtotal', formatINR(totals.subtotal))}
         {line('Delivery', formatINR(totals.deliveryFee))}
-        {line('Handling', formatINR(totals.handling))}
+        {line('Platform fee', formatINR(totals.handling))}
         {line('Rain fee', formatINR(totals.rainFee))}
         {line('Total', formatINR(totals.total), true)}
       </View>

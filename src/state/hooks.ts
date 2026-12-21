@@ -55,10 +55,11 @@ export function useUI() {
     themeMode: ui.themeMode,
     service: ui.service,
     instant: ui.instant,
+    store: ui.store,
     toasts: ui.toasts,
     notifications: ui.notifications,
     prefs: ui.prefs,
-    unread: ui.notifications.filter((n) => !n.read).length,
+    unread: ui.unreadTotal ?? ui.notifications.filter((n) => !n.read).length,
     setThemeMode: ui.setThemeMode,
     /** Web-parity alias for setThemeMode. */
     setTheme: ui.setThemeMode,
@@ -66,6 +67,7 @@ export function useUI() {
     raining: ui.service === 'rain',
     closed: ui.service === 'closed',
     markRead: ui.markRead,
+    setNotifications: ui.setNotifications,
     togglePref: ui.togglePref,
   }), [ui]);
 }

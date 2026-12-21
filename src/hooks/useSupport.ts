@@ -1,23 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { SUPPORT } from '../data/support';
-import type { Faq } from '../models/types';
-import { useToast, useUser } from '../state';
+import type { Faq, SupportMessage, SupportStatus } from '../models/types';
+import { useToast } from '../state';
 
-export interface ChatMessage { id: number; from: 'me' | 'agent'; text: string; time: string }
+/** "1:02 PM" for a message time; empty `at` (the unsaved greeting) reads "Now". */
+export const msgTime = (at: string) =>
+  at ? new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : SUPPORT.now;
 
-/** FAQs (status loading/ready/empty/error) plus the chat: `send` adds your message, shows typing, then the reply. A failed reply raises a Toast with Try again. */
+/** Adds messages not seen yet (a reply can arrive by Realtime and in the send response), oldest first. */
+const merge = (list: SupportMessage[], add: SupportMessage[]) => {
+  const seen = new Set(list.map((m) => m.id));
+  const fresh = add.filter((m) => !seen.has(m.id));
+  return fresh.length ? [...list, ...fresh].sort((a, b) => a.at.localeCompare(b.at)) : list;
+};
+
+/**
+ * FAQs plus the saved support chat: history (`loadOlder` pages back), staff replies live through Realtime, and `send`,
+ * which resolves true once the server saved the message (and the bot answered). Failures raise a Toast.
+ */
 export function useSupport() {
   const toast = useToast();
-  const user = useUser();
-  const seq = useRef(1);
   const [faqs, setFaqs] = useState<Faq[]>([]);
   const [faqStatus, setFaqStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [faqTry, setFaqTry] = useState(0);
-  const [msgs, setMsgs] = useState<ChatMessage[]>(() => [
-    { id: 0, from: 'agent', text: SUPPORT.greeting(user.profile.name.split(' ')[0]), time: SUPPORT.greetingTime },
-  ]);
-  const [typing, setTyping] = useState(false);
+  const [msgs, setMsgs] = useState<SupportMessage[]>([]);
+  const [chatStatus, setChatStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [chatTry, setChatTry] = useState(0);
+  const [status, setStatus] = useState<SupportStatus | null>(null);
+  const [more, setMore] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -33,24 +46,53 @@ export function useSupport() {
     return () => { live = false; };
   }, [faqTry]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ask = useCallback(async (body: string) => {
-    setTyping(true);
+  useEffect(() => {
+    let live = true;
+    setChatStatus('loading');
+    api.support.history().then(
+      (r) => { if (live) { setMsgs((m) => merge(m, r.messages)); setStatus(r.status); setMore(r.more); setChatStatus('ready'); } },
+      () => {
+        if (!live) return;
+        setChatStatus('error');
+        toast.show({ type: 'error', message: SUPPORT.chatError, action: SUPPORT.retry, onAction: () => setChatTry((n) => n + 1) });
+      },
+    );
+    const stop = api.support.watch((m) => {
+      setMsgs((list) => merge(list, [m]));
+      if (m.from === 'agent') setStatus('open');
+    });
+    return () => { live = false; stop(); };
+  }, [chatTry]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadOlder = useCallback(async () => {
+    if (!msgs.length) return;
     try {
-      const reply = await api.support.reply(body);
-      setMsgs((m) => [...m, { id: seq.current++, from: 'agent', text: reply, time: SUPPORT.now }]);
+      const r = await api.support.history(msgs[0].at);
+      setMsgs((m) => merge(m, r.messages));
+      setMore(r.more);
     } catch {
-      toast.show({ type: 'error', message: SUPPORT.sendFailed, action: SUPPORT.retry, onAction: () => ask(body) });
+      toast.show({ type: 'error', message: SUPPORT.chatError });
     }
-    setTyping(false);
+  }, [msgs, toast]);
+
+  const send = useCallback(async (text: string, orderId?: string): Promise<boolean> => {
+    const body = text.trim();
+    if (!body || busy.current) return false;
+    busy.current = true;
+    setSending(true);
+    try {
+      const r = await api.support.send(body, orderId);
+      setMsgs((m) => merge(m, r.messages));
+      setStatus(r.status);
+      return true;
+    } catch (e) {
+      toast.show({ type: 'error', message: SUPPORT.sendFailed, detail: (e as Error).message });
+      return false;
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
   }, [toast]);
 
-  const send = useCallback((text: string) => {
-    const body = text.trim();
-    if (!body || typing) return false;
-    setMsgs((m) => [...m, { id: seq.current++, from: 'me', text: body, time: SUPPORT.now }]);
-    ask(body);
-    return true;
-  }, [ask, typing]);
-
-  return { faqs, faqStatus, msgs, typing, send };
+  return { faqs, faqStatus, msgs, chatStatus, status, more, loadOlder, sending, send };
 }

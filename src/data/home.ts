@@ -6,6 +6,9 @@ export const HOME = {
   eta: '18 min',
   /** Header ETA when the admin has instant delivery on (minutes from the server). */
   instantEta: (min: number, max: number) => (min === max ? `${min} min` : `${min}–${max} min`),
+  /** Past the last same-day order: the first slot tomorrow. */
+  tomorrowEta: (slot: string) => `Tomorrow, ${slot}`,
+  opensEta: (time: string) => `Opens ${time}`,
   /** By the phone's clock: before noon, before 5 pm, then evening. */
   greeting: (hour: number) => (hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening'),
   tagline: { normal: 'What’s cooking today?', rain: 'Rainy day? We’ll bring the veggies to you.', closed: 'Plan tomorrow’s basket tonight.' },

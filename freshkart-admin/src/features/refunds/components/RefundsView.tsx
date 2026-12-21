@@ -32,7 +32,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id'];
 const PAY: Record<string, [string, Tone]> = { refund_pending: ['Refund pending', 'warning'], refunded: ['Refunded', 'success'] };
 // refund_error: Razorpay refused the refund outright, so the sweep stopped retrying and a person has to refund it.
-const badge = (o: RefundOrder): [string, Tone] => o.refund_error && o.payment_status === 'refund_pending' ? ['Refund by hand', 'danger'] : PAY[o.payment_status] ?? [o.status === 'cancelled' ? 'Cancelled' : o.payment_status, 'neutral'];
+const badge = (o: RefundOrder): [string, Tone] => o.refund_error && o.payment_status === 'refund_pending' ? ['Refund by hand', 'danger'] : PAY[o.payment_status] ?? [o.status === 'cancelled' ? (o.payment_status === 'cod_due' ? 'No payment was taken' : 'Cancelled') : o.payment_status, 'neutral'];
 const customer = (a: unknown) => (a && typeof a === 'object' && 'name' in a && typeof a.name === 'string' ? a.name : '–');
 const HEADS = ['Order', 'Customer', 'Reason', 'Amount', 'Status', 'Placed'];
 const ITEM_HEADS = ['Order', 'Item', 'Reason', 'Amount', 'To', 'Status', 'When'];

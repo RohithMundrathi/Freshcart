@@ -19,6 +19,10 @@ const SPEC = { h: 230, style: 'https://tiles.openfreemap.org/styles/liberty', ma
 export interface LiveRouteMapProps {
   position: { lat: number; lng: number; recordedAt: number; heading: number | null } | null;
   destination: LatLng | null;
+  /** The store the order leaves from (its pin shows for every step). */
+  origin?: LatLng | null;
+  /** Caption while no rider is expected yet (before out for delivery); otherwise the live / updated caption. */
+  waiting?: string;
   stale: boolean;
   /** Current time (ms), from useRiderLocation, so the caption ages. */
   now: number;
@@ -53,32 +57,34 @@ function useGlide(target: Pose | null, reduced: boolean): Pose | null {
   return p;
 }
 
-/** Real map (MapLibre + OpenFreeMap) with the rider and the delivery address; the camera fits both, or follows the rider when the address could not be located. */
+/** Real map (MapLibre + OpenFreeMap) with the store, the delivery address and (once out for delivery) the rider; the camera fits whatever is known. */
 export function LiveRouteMap(props: LiveRouteMapProps) {
-  const { position, destination, stale, now, progress, label } = props;
+  const { position, destination, origin, waiting, stale, now, progress, label } = props;
   const { colors, space, radius, shadow } = useTheme();
   const reduced = useReducedMotion();
   const camera = useRef<any>(null);
   const [failed, setFailed] = useState(false);
   const rider = useGlide(position ? { lat: position.lat, lng: position.lng, heading: position.heading } : null, reduced);
 
-  const plat = position?.lat, plng = position?.lng, dlat = destination?.lat, dlng = destination?.lng;
+  // Fit every known point (rider, home, store); with only one, centre on it.
+  const pts = [position, destination, origin].filter((x): x is LatLng => !!x);
+  const key = pts.map((x) => `${x.lat.toFixed(5)},${x.lng.toFixed(5)}`).join('|');
   useEffect(() => {
     const c = camera.current;
-    if (!c || plat == null || plng == null) return;
+    if (!c || pts.length === 0) return;
     const duration = reduced ? 0 : SPEC.fitMs;
     const padding = { top: SPEC.pad, bottom: SPEC.pad, left: SPEC.pad, right: SPEC.pad };
-    if (dlat != null && dlng != null) {
-      c.fitBounds([Math.min(plng, dlng), Math.min(plat, dlat), Math.max(plng, dlng), Math.max(plat, dlat)], { padding, duration });
-    } else c.flyTo({ center: [plng, plat], zoom: SPEC.followZoom, duration });
-  }, [plat, plng, dlat, dlng, reduced]);
+    if (pts.length === 1) { c.flyTo({ center: [pts[0].lng, pts[0].lat], zoom: SPEC.followZoom, duration }); return; }
+    const lats = pts.map((x) => x.lat), lngs = pts.map((x) => x.lng);
+    c.fitBounds([Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)], { padding, duration });
+  }, [key, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ML || failed) return <LiveMap progress={progress} caption={TRACKING.mapCaption} label={label} />;
   const { Map, Camera, Marker } = ML;
 
   const seconds = position ? Math.max(0, Math.round((now - position.recordedAt) / 1000)) : 0;
-  const caption = !position || stale ? TRACKING.live.unavailable : TRACKING.live.updated(seconds);
-  const pin = (icon: 'truck' | 'home', fill: 'brand' | 'ink') => (
+  const caption = waiting ?? (!position || stale ? TRACKING.live.unavailable : TRACKING.live.updated(seconds));
+  const pin = (icon: 'truck' | 'home' | 'store', fill: 'brand' | 'ink') => (
     <View style={[{ width: SPEC.marker, height: SPEC.marker, borderRadius: radius.full, backgroundColor: colors[fill], borderWidth: 2, borderColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, shadow.md]}>
       <Icon name={icon} size={18} color="onBrand" />
     </View>
@@ -102,7 +108,8 @@ export function LiveRouteMap(props: LiveRouteMapProps) {
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ height: SPEC.h, backgroundColor: colors.surfaceSunken, overflow: 'hidden' }}>
       <Map style={{ flex: 1 }} mapStyle={SPEC.style} attribution logo onDidFailLoadingMap={() => setFailed(true)}>
-        <Camera ref={camera} initialViewState={destination ? { center: [destination.lng, destination.lat], zoom: SPEC.followZoom } : undefined} />
+        <Camera ref={camera} initialViewState={pts[0] ? { center: [pts[0].lng, pts[0].lat], zoom: SPEC.followZoom } : undefined} />
+        {origin ? <Marker id="store" lngLat={[origin.lng, origin.lat]}>{pin('store', 'brand')}</Marker> : null}
         {destination ? <Marker id="home" lngLat={[destination.lng, destination.lat]}>{pin('home', 'ink')}</Marker> : null}
         {rider ? <Marker id="rider" lngLat={[rider.lng, rider.lat]}>{riderPin(rider.heading)}</Marker> : null}
       </Map>

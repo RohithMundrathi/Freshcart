@@ -14,7 +14,6 @@ import { Skeleton } from '../components/Skeleton';
 import { Text } from '../components/Text';
 import { supabase } from '../api/supabase';
 import { ORDER_SUMMARY as C, STORE } from '../data/orderSummary';
-import { TRACKING } from '../data/tracking';
 import { useReorder } from '../hooks/useReorder';
 import { formatINR } from '../models/product';
 import { ROUTES } from '../navigation/routes';
@@ -86,6 +85,14 @@ export default function OrderSummaryScreen() {
   });
   const b = o.bill;
   const partWallet = !!o.wallet && o.wallet < o.total;
+  // What happened to the money on a cancelled order: the wallet part comes straight back, the online part is refunded.
+  const online = o.total - (o.wallet ?? 0);
+  const refundLines = !cancelled ? [] : [
+    ...(o.wallet ? [C.refund.wallet(formatINR(o.wallet))] : []),
+    ...(online > 0 && o.paymentStatus === 'refunded' ? [C.refund.done(formatINR(online), o.payment)] : []),
+    ...(online > 0 && o.paymentStatus === 'refund_pending' ? [C.refund.pending(formatINR(online), o.payment)] : []),
+  ];
+  if (cancelled && refundLines.length === 0) refundLines.push(C.refund.none);
   const payLabel = cancelled ? C.bill.payment(o.payment) : partWallet ? C.bill.paidViaSplit(o.payment) : C.bill.paidVia(o.payment);
   const statusLabel = cancelled ? C.cancelled : delivered ? C.delivered : '';
   const divider = <View style={{ height: 1, backgroundColor: colors.border, marginVertical: space.s1 }} />;
@@ -117,10 +124,17 @@ export default function OrderSummaryScreen() {
             {delivered && o.onTime ? <Badge tone="fresh" icon="check">{C.onTime}</Badge> : null}
           </View>
           {cancelled && o.cancelReason ? <Text variant="bodySm" color="errorInk">{o.cancelReason}</Text> : null}
+          {cancelled ? refundLines.map((t) => (
+            <View key={t} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s1 }}>
+              <Icon name="refresh" size={16} color="errorInk" />
+              <Text variant="bodySm" color="errorInk" style={{ flex: 1 }}>{t}</Text>
+            </View>
+          )) : null}
           {delivered && o.rider ? <Text variant="bodySm" color="brandInk">{C.by(o.rider.name)}</Text> : null}
         </View>
 
-        {delivered && o.rating ? (
+        {/* Both ratings show on every delivered order: empty stars until rated, each opens its own rating. */}
+        {delivered ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s3, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, paddingHorizontal: space.s2, paddingVertical: space.s0_5 }}>
             <Pressable accessibilityRole="button" accessibilityLabel={C.rateLabel(o.rating?.order ?? 0)} onPress={() => router.push(ROUTES.rateOrder(o.id))} style={{ minHeight: size.touchMin, flexDirection: 'row', alignItems: 'center', gap: space.s1 }}>
               <Text variant="caption" color="inkMuted">{C.yourRating}</Text>
@@ -133,13 +147,6 @@ export default function OrderSummaryScreen() {
               </Pressable>
             ) : null}
           </View>
-        ) : delivered ? (
-          <Card title={TRACKING.rate.cta}>
-            <View style={{ gap: space.s1_5 }}>
-              <Text variant="bodySm" color="inkMuted">{TRACKING.rate.ctaBody}</Text>
-              <Button icon="star" onPress={() => router.push(ROUTES.rateOrder(o.id))}>{TRACKING.rate.cta}</Button>
-            </View>
-          </Card>
         ) : null}
 
         <Card title={C.bill.title}>

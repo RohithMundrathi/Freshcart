@@ -1,5 +1,7 @@
 import { create } from 'zustand';
+import { supabase } from '../api/supabase';
 import { NOTIFICATIONS } from '../data/catalog';
+import type { StoreHours } from '../models/delivery';
 import type { Notification, ServiceMode } from '../models/types';
 import type { ThemeMode } from '../theme/theme';
 
@@ -22,8 +24,15 @@ interface UIState {
   service: ServiceMode;
   /** Instant delivery window from the server (minutes), or null when it is off or there is no server. */
   instant: { min: number; max: number } | null;
+  /** Store hours and the first slot from the server (null in mock mode): the delivery time turns to next-day after the last order. */
+  hours: StoreHours | null;
+  /** Where orders leave from (service_status.latitude/longitude): the store pin on the tracking map. */
+  store: { lat: number; lng: number } | null;
   toasts: Toast[];
+  /** The signed-in person's notifications (live: loaded by useNotificationsSync; mock: the sample). */
   notifications: Notification[];
+  /** Unread on the server, including older ones than the loaded page (null: count the list, as in mock mode). */
+  unreadTotal: number | null;
   prefs: Record<NotifPref, boolean>;
   /** Bumped when product numbers change on the server (a rating): shelves refetch. */
   catalogVersion: number;
@@ -31,8 +40,12 @@ interface UIState {
   setThemeMode: (mode: ThemeMode) => void;
   setService: (service: ServiceMode) => void;
   setInstant: (instant: { min: number; max: number } | null) => void;
+  setHours: (hours: StoreHours | null) => void;
+  setStore: (store: { lat: number; lng: number } | null) => void;
   showToast: (toast: Omit<Toast, 'id'>) => void;
   dismissToast: (id: number) => void;
+  setNotifications: (notifications: Notification[], unreadTotal: number | null) => void;
+  /** Local only; the screen also tells the server (api.notifications.markRead). */
   markRead: (id: string | 'all') => void;
   togglePref: (key: NotifPref) => void;
 }
@@ -43,24 +56,32 @@ export const useUIStore = create<UIState>((set, get) => ({
   themeMode: 'system',
   service: 'normal',
   instant: null,
+  hours: null,
+  store: null,
   toasts: [],
-  notifications: NOTIFICATIONS,
+  notifications: supabase ? [] : NOTIFICATIONS,
+  unreadTotal: null,
   prefs: { orders: true, offers: true, arrivals: false },
   catalogVersion: 0,
   bumpCatalog: () => set((s) => ({ catalogVersion: s.catalogVersion + 1 })),
   setThemeMode: (themeMode) => set({ themeMode }),
   setService: (service) => set({ service }),
   setInstant: (instant) => set({ instant }),
+  setHours: (hours) => set({ hours }),
+  setStore: (store) => set({ store }),
   showToast: (toast) => {
     const id = ++toastSeq;
     set((s) => ({ toasts: [...s.toasts.slice(-2), { id, ...toast }] }));
     setTimeout(() => get().dismissToast(id), toast.duration || 2400);
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  setNotifications: (notifications, unreadTotal) => set({ notifications, unreadTotal }),
   markRead: (id) => set((s) => ({
     notifications: s.notifications.map((n) => (id === 'all' || n.id === id ? { ...n, read: true } : n)),
+    unreadTotal: s.unreadTotal === null ? null
+      : id === 'all' ? 0 : Math.max(0, s.unreadTotal - (s.notifications.some((n) => n.id === id && !n.read) ? 1 : 0)),
   })),
   togglePref: (key) => set((s) => ({ prefs: { ...s.prefs, [key]: !s.prefs[key] } })),
 }));
 
-export const useUnreadCount = () => useUIStore((s) => s.notifications.filter((n) => !n.read).length);
+export const useUnreadCount = () => useUIStore((s) => s.unreadTotal ?? s.notifications.filter((n) => !n.read).length);

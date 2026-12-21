@@ -107,7 +107,7 @@ export async function buildInvoicePdf(inv: InvoiceData): Promise<Uint8Array> {
   row('Items subtotal (GST exempt)', rs(inv.subtotal_paise));
   if (inv.discount_paise) row(`Coupon${inv.coupon_code ? ` ${inv.coupon_code}` : ''}`, `-${rs(inv.discount_paise)}`);
   row('Delivery fee (incl. GST)', rs(inv.delivery_paise));
-  row('Handling fee (incl. GST)', rs(inv.handling_paise));
+  row('Platform fee (incl. GST)', rs(inv.handling_paise));
   if (inv.rain_paise) row('Rain fee (to delivery partner)', rs(inv.rain_paise));
   y -= 2;
   page.drawLine({ start: { x: 330, y: y + 10 }, end: { x: W - M, y: y + 10 }, thickness: 0.5, color: muted });

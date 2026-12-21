@@ -33,3 +33,39 @@ export function dayFromIso(iso: string, index: number, label: string): DeliveryD
   const d = new Date(`${iso}T00:00:00Z`);
   return { id: `d${index}`, dow: DOW[d.getUTCDay()], day: d.getUTCDate(), mon: MON[d.getUTCMonth()], label };
 }
+
+/** Store hours as the server keeps them (`service_status`, 'HH:MM' or 'HH:MM:SS', India time) and the first slot's label. */
+export interface StoreHours { opensAt: string; lastOrderAt: string; firstSlot: string }
+
+/** What the delivery time says now: the instant window, rain, the plain default, next-day, or when the store opens (`at` null: unknown). */
+export type Eta =
+  | { kind: 'instant'; min: number; max: number }
+  | { kind: 'rain' }
+  | { kind: 'default' }
+  | { kind: 'tomorrow'; slot: string }
+  | { kind: 'opens'; at: string | null };
+
+const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+/** Minutes since midnight in India (UTC+5:30), whatever the phone's time zone. */
+const istMinutes = (now: Date) => { const t = new Date(now.getTime() + 330 * 60_000); return t.getUTCHours() * 60 + t.getUTCMinutes(); };
+
+/**
+ * The one rule for every delivery time on screen. Same-day orders (and so instant) mirror the server
+ * (`isShopOpen` / `instantOption` in supabase/functions/_shared/slots.ts): not closed, and opens_at ≤ now < last_order_at in IST.
+ * Without hours (mock mode) only the service mode counts.
+ */
+export function deliveryEta(s: { mode: 'normal' | 'rain' | 'closed'; instant: { min: number; max: number } | null; hours: StoreHours | null }, now: Date = new Date()): Eta {
+  if (s.hours) {
+    const m = istMinutes(now);
+    if (s.mode === 'closed' || m < toMin(s.hours.opensAt)) return { kind: 'opens', at: s.hours.opensAt };
+    if (m >= toMin(s.hours.lastOrderAt)) return { kind: 'tomorrow', slot: s.hours.firstSlot };
+  } else if (s.mode === 'closed') return { kind: 'opens', at: null };
+  if (s.mode === 'rain') return { kind: 'rain' };
+  return s.instant ? { kind: 'instant', ...s.instant } : { kind: 'default' };
+}
+
+/** '06:00' or '21:30:00' to "6:00 AM" / "9:30 PM". */
+export function clock12(hhmm: string): string {
+  const h = Number(hhmm.slice(0, 2));
+  return `${h % 12 || 12}:${hhmm.slice(3, 5)} ${h < 12 ? 'AM' : 'PM'}`;
+}

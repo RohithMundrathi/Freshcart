@@ -19,7 +19,7 @@ import { useSetFees, type Fees } from '../mutations';
 const FIELDS = [
   { name: 'delivery', key: 'delivery_fee_paise', label: 'Delivery fee (₹)', max: 200, hint: 'Charged when the items total is below the free-delivery amount.' },
   { name: 'freeAbove', key: 'free_above_paise', label: 'Free delivery above (₹)', max: 5000, hint: 'Items total (before coupons) that makes delivery free. 0 makes it always free.' },
-  { name: 'handling', key: 'handling_fee_paise', label: 'Handling fee (₹)', max: 100, hint: 'Added to every order. 0 turns it off.' },
+  { name: 'handling', key: 'handling_fee_paise', label: 'Platform fee (₹)', max: 100, hint: 'Added to every order. 0 turns it off.' },
   { name: 'rain', key: 'rain_fee_paise', label: 'Rain fee (₹)', max: 100, hint: 'Added only in rain mode. 0 turns it off.' },
 ] as const;
 type Name = (typeof FIELDS)[number]['name'];
@@ -49,7 +49,7 @@ export function FeesCard({ fees, canEdit }: { fees: Fees; canEdit: boolean }) {
         <VStack gap={1.5}>
           <Heading level={2}>Fees</Heading>
           <Text type="supporting">
-            Now: {inr(fees.delivery_fee_paise)} delivery, free above {inr(fees.free_above_paise)}, {fees.handling_fee_paise ? `${inr(fees.handling_fee_paise)} handling` : 'no handling fee'}, {inr(fees.rain_fee_paise)} rain fee.
+            Now: {inr(fees.delivery_fee_paise)} delivery, free above {inr(fees.free_above_paise)}, {fees.handling_fee_paise ? `${inr(fees.handling_fee_paise)} platform fee` : 'no platform fee'}, {inr(fees.rain_fee_paise)} rain fee.
           </Text>
           <Grid columns={{ minWidth: 180, max: 2 }} gap={1.5}>
             {FIELDS.map((f) => (

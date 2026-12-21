@@ -19,22 +19,27 @@ export interface SortDropdownProps {
   icon?: IconName | null;
   /** Screen-reader name of the pill, given the current label. */
   a11yLabel?: (current: string) => string;
+  /** Which edge of the pill the menu lines up with. `left` for pills near the left edge (the cart's pack size). */
+  align?: 'left' | 'right';
 }
 
 /**
  * Pill showing the current sort; opens a menu with a check on the active one. The menu is drawn in a Modal, anchored
  * under the pill, so it can overlap the list and still receive touches on Android.
  */
-export function SortDropdown({ value, onChange, options = SORT_OPTIONS, icon = 'sliders', a11yLabel = (c) => `Sort by ${c}` }: SortDropdownProps) {
+export function SortDropdown({ value, onChange, options = SORT_OPTIONS, icon = 'sliders', a11yLabel = (c) => `Sort by ${c}`, align = 'right' }: SortDropdownProps) {
   const { colors, space, radius, size, shadow } = useTheme();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const button = useRef<ComponentRef<typeof Pressable>>(null);
-  const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+  const [anchor, setAnchor] = useState<{ top: number; right?: number; left?: number } | null>(null);
   const cur = options.find((o) => o.value === value) ?? options[0];
 
   // On Android measureInWindow leaves out the status bar, but the translucent Modal starts at the very top of the screen.
-  const open = () => button.current?.measureInWindow((x, y, w, h) => setAnchor({ top: y + h + SPEC.gap + (Platform.OS === 'android' ? insets.top : 0), right: Math.max(space.s2, width - (x + w)) }));
+  const open = () => button.current?.measureInWindow((x, y, w, h) => setAnchor({
+    top: y + h + SPEC.gap + (Platform.OS === 'android' ? insets.top : 0),
+    ...(align === 'left' ? { left: Math.max(space.s2, Math.min(x, width - SPEC.menuMinWidth - space.s2)) } : { right: Math.max(space.s2, width - (x + w)) }),
+  }));
 
   return (
     <>
@@ -58,7 +63,7 @@ export function SortDropdown({ value, onChange, options = SORT_OPTIONS, icon = '
               accessibilityRole="menu"
               style={[
                 {
-                  position: 'absolute', top: anchor.top, right: anchor.right, minWidth: SPEC.menuMinWidth, padding: space.s0_5 + space.s0_5 / 2,
+                  position: 'absolute', top: anchor.top, left: anchor.left, right: anchor.right, minWidth: SPEC.menuMinWidth, padding: space.s0_5 + space.s0_5 / 2,
                   backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
                 },
                 shadow.lg,

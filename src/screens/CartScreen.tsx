@@ -89,13 +89,19 @@ export default function CartScreen() {
   const [when, setWhen] = useState<When>('later');
   const [date, setDate] = useState(sv.first?.dateId ?? 'd0');
   const [slot, setSlot] = useState<string | null>(sv.first?.slotId || null);
-  const [pay, setPay] = useState('upi');
+  const methods = live ? LIVE_PAYMENT_METHODS : PAYMENT_METHODS;
+  // The last choice (kept in the cart store across orders), or the default when that method isn't offered.
+  const savedPay = useCartStore((s) => s.payMethod);
+  const setPay = useCartStore((s) => s.setPayMethod);
+  const method = methods.find((m) => m.id === savedPay) ?? methods[0];
+  const pay = method.id;
   const [paySheet, setPaySheet] = useState(false);
   const [addrSheet, setAddrSheet] = useState(focus === 'address');
   const [addrReady, setAddrReady] = useState(!live);
   const [placing, setPlacing] = useState(false);
   const [balance, setBalance] = useState(0); // wallet, paise; 0 (row hidden) until known
-  const [useWallet, setUseWallet] = useState(true);
+  const useWallet = useCartStore((s) => s.useWallet);
+  const setUseWallet = useCartStore((s) => s.setUseWallet);
   const placed = useRef(false);
   const busy = useRef(false);
   const picked = useRef(false);
@@ -152,8 +158,6 @@ export default function CartScreen() {
   const payable = t.total - wallet;
   // MRP savings and the coupon (t.savings), plus the delivery fee free delivery saved.
   const savedTotal = t.savings + (t.waived ?? 0);
-  const methods = live ? LIVE_PAYMENT_METHODS : PAYMENT_METHODS;
-  const method = methods.find((m) => m.id === pay) ?? methods[0];
   const gutter = space.s2;
   const side = { paddingLeft: gutter + insets.left, paddingRight: gutter + insets.right };
   const open = (p: Product) => router.push(ROUTES.product(p.id));

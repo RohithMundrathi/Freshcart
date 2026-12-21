@@ -752,6 +752,7 @@ export type Database = {
           name: string
           organic: boolean
           origin: string | null
+          pack_label: string | null
           popularity: number
           price_paise: number
           quality: string[]
@@ -762,6 +763,7 @@ export type Database = {
           tags: string[]
           tint: string | null
           unit: string
+          variant_group: string | null
           product_json: Json | null
         }
         ComputedFields: "product_json"
@@ -778,6 +780,7 @@ export type Database = {
           name: string
           organic?: boolean
           origin?: string | null
+          pack_label?: string | null
           popularity?: number
           price_paise: number
           quality?: string[]
@@ -788,6 +791,7 @@ export type Database = {
           tags?: string[]
           tint?: string | null
           unit: string
+          variant_group?: string | null
         }
         Update: {
           art?: string | null
@@ -802,6 +806,7 @@ export type Database = {
           name?: string
           organic?: boolean
           origin?: string | null
+          pack_label?: string | null
           popularity?: number
           price_paise?: number
           quality?: string[]
@@ -812,6 +817,7 @@ export type Database = {
           tags?: string[]
           tint?: string | null
           unit?: string
+          variant_group?: string | null
         }
         Relationships: []
       }
@@ -1052,31 +1058,47 @@ export type Database = {
       }
       support_messages: {
         Row: {
+          actions: Json | null
+          author_id: string | null
           body: string
           created_at: string
           id: string
+          order_id: string | null
           sender: string
           thread_id: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          actions?: Json | null
+          author_id?: string | null
           body: string
           created_at?: string
           id?: string
+          order_id?: string | null
           sender: string
           thread_id: string
           user_id: string
         }
         Update: {
+          actions?: Json | null
+          author_id?: string | null
           body?: string
           created_at?: string
           id?: string
+          order_id?: string | null
           sender?: string
           thread_id?: string
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "support_messages_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "support_messages_thread_id_fkey"
             columns: ["thread_id"]
@@ -1088,28 +1110,37 @@ export type Database = {
       }
       support_threads: {
         Row: {
+          assigned_to: string | null
           created_at: string
           id: string
+          last_message_at: string
           order_id: string | null
           status: string
           subject: string
+          unread_by_staff: number
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          assigned_to?: string | null
           created_at?: string
           id?: string
+          last_message_at?: string
           order_id?: string | null
           status?: string
           subject: string
+          unread_by_staff?: number
           user_id: string
         }
         Update: {
+          assigned_to?: string | null
           created_at?: string
           id?: string
+          last_message_at?: string
           order_id?: string | null
           status?: string
           subject?: string
+          unread_by_staff?: number
           user_id?: string
         }
         Relationships: [
@@ -1189,23 +1220,41 @@ export type Database = {
     Views: {
       coupons_public: {
         Row: {
+          cap_paise: number | null
           code: string | null
           detail: string | null
+          expires_at: string | null
+          first_order_only: boolean | null
           min_paise: number | null
+          starts_at: string | null
           title: string | null
+          type: string | null
+          value: number | null
         }
         ComputedFields: never
         Insert: {
+          cap_paise?: number | null
           code?: string | null
           detail?: string | null
+          expires_at?: string | null
+          first_order_only?: boolean | null
           min_paise?: number | null
+          starts_at?: string | null
           title?: string | null
+          type?: string | null
+          value?: number | null
         }
         Update: {
+          cap_paise?: number | null
           code?: string | null
           detail?: string | null
+          expires_at?: string | null
+          first_order_only?: boolean | null
           min_paise?: number | null
+          starts_at?: string | null
           title?: string | null
+          type?: string | null
+          value?: number | null
         }
         Relationships: []
       }

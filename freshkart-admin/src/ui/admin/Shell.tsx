@@ -6,23 +6,26 @@ import { Button } from '@astryxdesign/core/Button';
 import { HStack } from '@astryxdesign/core/HStack';
 import { SideNav, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import { Text } from '@astryxdesign/core/Text';
+import { useToast } from '@astryxdesign/core/Toast';
 import { TopNav, TopNavHeading } from '@astryxdesign/core/TopNav';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
-  ArrowRightStartOnRectangleIcon, ChartBarIcon, ClockIcon, CubeIcon, CurrencyRupeeIcon, HomeIcon, MoonIcon, ReceiptPercentIcon,
+  ArrowRightStartOnRectangleIcon, BellAlertIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ClockIcon, CubeIcon, CurrencyRupeeIcon, HomeIcon, MoonIcon, ReceiptPercentIcon,
   ShieldCheckIcon, Squares2X2Icon, SunIcon, TagIcon, TruckIcon, UsersIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ComponentType, ReactNode } from 'react';
 import { useNavStatus } from '@/features/nav/queries';
+import { newOrderMessage, useDesktopAlerts, useNewOrderAlerts, useTitleCount } from '@/features/orders/alerts';
 import { GROUPS, type SectionKey } from '@/features/registry';
 import { createClient } from '@/lib/supabase/browser';
 import { ROLE_LABEL, canOpen, type Role } from '@/lib/rbac';
+import { useCan } from './RoleProvider';
 import { useTheme } from './ThemeRoot';
 
 const ICON: Record<SectionKey, ComponentType<{ className?: string }>> = {
-  dashboard: HomeIcon, reports: ChartBarIcon, orders: CubeIcon, riders: TruckIcon, refunds: CurrencyRupeeIcon, products: TagIcon,
+  dashboard: HomeIcon, reports: ChartBarIcon, orders: CubeIcon, riders: TruckIcon, refunds: CurrencyRupeeIcon, support: ChatBubbleLeftRightIcon, products: TagIcon,
   inventory: Squares2X2Icon, customers: UsersIcon, offers: ReceiptPercentIcon, delivery: ClockIcon, team: ShieldCheckIcon,
 };
 const MODE = { normal: ['Store open', 'success'], rain: ['Rain mode', 'info'], closed: ['Store closed', 'neutral'] } as const;
@@ -34,9 +37,18 @@ export function Shell({ email, role, children }: { email: string; role: Role; ch
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const nav = useNavStatus().data;
+  // New-order alerts, the tab-title count and desktop alerts: only for staff who can see orders.
+  const seesOrders = useCan('orders', 'view');
+  const toast = useToast();
+  const desktop = useDesktopAlerts();
+  useNewOrderAlerts(seesOrders, (o) => toast({
+    body: newOrderMessage(o), uniqueID: `order-${o.id}`, autoHideDuration: 10_000,
+    endContent: <Button size="sm" variant="ghost" label="View" onClick={() => router.push(`/orders?q=${encodeURIComponent(o.public_id)}&open=${o.id}`)} />,
+  }));
+  useTitleCount(seesOrders ? (nav?.awaiting ?? 0) : 0, path);
   const signOut = async () => { await createClient().auth.signOut(); router.replace('/login'); router.refresh(); };
   const count: Partial<Record<SectionKey, { n: number; warn?: boolean }>> = nav
-    ? { orders: { n: nav.openOrders }, refunds: { n: nav.refunds, warn: true }, inventory: { n: nav.lowStock, warn: true } }
+    ? { orders: { n: nav.openOrders }, refunds: { n: nav.refunds, warn: true }, support: { n: nav.waitingChats, warn: true }, inventory: { n: nav.lowStock, warn: true } }
     : {};
   // Only what this role can open. The server re-checks every page; this just keeps the nav honest.
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((s) => canOpen(role, s.key)) })).filter((g) => g.items.length > 0);
@@ -51,6 +63,9 @@ export function Shell({ email, role, children }: { email: string; role: Role; ch
           heading={<TopNavHeading heading="FreshKart Admin" />}
           endContent={
             <HStack gap={1} vAlign="center">
+              {seesOrders && desktop.permission === 'default' && (
+                <Button variant="ghost" size="sm" label="Enable desktop alerts" icon={<BellAlertIcon width={18} height={18} />} onClick={desktop.enable} />
+              )}
               <Button variant="ghost" isIconOnly label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
                 icon={dark ? <SunIcon width={18} height={18} /> : <MoonIcon width={18} height={18} />} onClick={toggle} />
               <Avatar name={email} size="sm" tooltip={`${email} · ${ROLE_LABEL[role]}`} />

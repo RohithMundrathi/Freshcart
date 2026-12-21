@@ -31,6 +31,8 @@ export interface Order {
   uuid?: string; address?: Address; rider?: { name: string; rating: number; vehicle: string; phone: string };
   /** Server orders only: when each step happened ('' if not yet), pre-order (delivered in `slot`, not minutes), and whether the money is in. */
   times?: string[]; preorder?: boolean; paid?: boolean;
+  /** Server orders only: pending | paid | failed | cod_due | refund_pending | refunded (what the cancelled summary says about the money). */
+  paymentStatus?: string;
   /** Server instant orders only: the latest promised arrival as a phone-local clock time ("10:42 PM"). */
   promisedBy?: string;
   /** Server orders only: the person has given the order stars (Rate your order is shown until then). */
@@ -44,7 +46,7 @@ export interface Order {
   /** Server orders only: the long order number support uses ("2500000000000123"), a string to keep all 16 digits. */
   orderNumber?: string;
   /** Server orders only: the bill in rupees. `deliveryWaived` is the fee free delivery saved (0 if none or unknown). */
-  bill?: { subtotal: number; discount: number; delivery: number; handling: number; rain: number; deliveryWaived: number; coupon?: string };
+  bill?: { subtotal: number; mrpTotal: number; discount: number; delivery: number; handling: number; rain: number; deliveryWaived: number; coupon?: string };
   /** Server orders only: "December 20, 10:25 PM" in the phone's time zone. */
   deliveredOn?: string; cancelledOn?: string;
   /** Server orders only: delivered by the promised time (instant) or before the slot ended. Missing when unknown. */
@@ -52,9 +54,16 @@ export interface Order {
 }
 /** What the Rate screen sends for the order: only the parts given now (item stars are product reviews, sent separately). */
 export interface OrderRating { order?: number; rider?: number; comment?: string }
-export interface Notification { id: string; kind: string; title: string; body: string; time: string; read: boolean }
+/** `order`: the public id (FK-…) of the order it is about, when there is one. */
+export interface Notification { id: string; kind: string; title: string; body: string; time: string; read: boolean; order?: string }
 export interface Review { id: string; name: string; rating: number; date: string; text: string }
 export interface Faq { id: string; topic: string; q: string; a: string }
+/** A quick action under a support bot reply: open an order (track / cancel lives on its screen) or ask for a person. */
+export type SupportAction = { kind: 'track' | 'cancel'; order: string } | { kind: 'human' };
+/** One support chat message. `from`: me (customer), bot (smart reply) or agent (FreshKart staff). `at` is ISO time. */
+export interface SupportMessage { id: string; from: 'me' | 'bot' | 'agent'; text: string; at: string; actions?: SupportAction[] }
+/** open: the bot answers; waiting: handed to a person; closed: the next message starts a new conversation. */
+export type SupportStatus = 'open' | 'waiting' | 'closed';
 /** `role` comes from the account (app_metadata.role); missing means customer, so older saved profiles still load. */
 export interface UserProfile { name: string; phone: string; email: string; memberSince: string; role?: 'customer' | 'rider' }
 

@@ -10,7 +10,7 @@ Deno + TypeScript. One folder per function (`index.ts` serves, `handler.ts` hold
 | `loaders.ts` | Reads the cart, settings, coupon usage and slot bookings that pricing and slots need |
 | `slots.ts` | Slot availability (IST): passed, full, shop closed |
 | `razorpay.ts` | Create order, refund, checkout and webhook signature checks |
-| `invoice.ts`, `support.ts` | PDF invoice (pdf-lib); support reply provider interface |
+| `invoice.ts`, `support.ts` | PDF invoice (pdf-lib); support intents and smart replies |
 | `errors.ts` | `HttpError` and the friendly messages for errors the SQL functions raise |
 | `testing.ts` | In-memory database fake used by the tests |
 
@@ -134,14 +134,19 @@ curl -s "$URL/reorder" "${H[@]}" -d '{"order_id":"<uuid>"}'
 #   "message": "Added 1 item from FK-20482. 1 item couldn’t be added." }
 ```
 
-**12. support-chat** (omit `thread_id` to start one; `order_id` optional)
+**12. support-message** (`order_id` optional; an "FK-…" in the text also points at an order). One open thread per customer, created on the first message. 429 `RATE_LIMITED` past 20 messages a minute.
 
 ```bash
-curl -s "$URL/support-chat" "${H[@]}" -d '{"message":"Where is my order?","order_id":"<uuid>"}'
-# { "thread_id": "...", "messages": [{ "sender": "user", ... }, { "sender": "agent", "body": "Your order FK-20482 is out for delivery. ..." }] }
+curl -s "$URL/support-message" "${H[@]}" -d '{"message":"Where is my refund?","order_id":"<uuid>"}'
+# { "thread_id": "...", "status": "open", "messages": [{ "sender": "user", ... },
+#   { "sender": "bot", "body": "₹90 for FK-20521 has been refunded to your bank account.", "actions": [{ "kind": "track", "order": "FK-20521" }] }] }
 ```
 
-To use an LLM, build the handler with your own provider: `makeHandler({ reply: async ({ message, order }) => '...' })` in `support-chat/handler.ts`.
+**12b. admin-support** (admin). `reply` saves a staff (`agent`) message, sets the thread `open`, assigns it to the caller if unassigned and inserts a `support` notification (push). `close`, `assign`. 409 `THREAD_CLOSED` on a closed thread.
+
+```bash
+curl -s "$URL/admin-support" -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"action":"reply","thread_id":"<uuid>","body":"Your refund is on its way."}'
+```
 
 **13. send-push** internal; the database calls it when a notification is inserted (see below)
 

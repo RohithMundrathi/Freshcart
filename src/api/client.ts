@@ -2,6 +2,8 @@
 // By default they resolve against local sample data with simulated latency. To go live, set
 // EXPO_PUBLIC_API_URL or call `configureApi({ baseUrl: 'https://…' })`: methods that have a live
 // branch then use `http()`; the rest keep mocking until their endpoint exists.
+import type { StoreHours } from '../models/delivery';
+import type { LatLng } from '../models/geo';
 import type { AuthError, User } from '@supabase/supabase-js';
 import * as db from '../data/catalog';
 import { DELIVERY } from '../data/catalog';
@@ -10,8 +12,8 @@ import { HOME } from '../data/home';
 import { PROFILE, WALLET_SAMPLE_PAISE } from '../data/profile';
 import { discountPct, toProduct, queryProducts } from '../models/product';
 import type {
-  Address, ArtName, Category, Coupon, Delivery, HomeFeed, Order, OrderRating, PlacedOrder, Product, ProductDetail, ProductQuery, Review, ServerQuote, ServerSlots,
-  Tint, Unit, UserProfile,
+  Address, ArtName, Category, Coupon, Delivery, HomeFeed, Notification, Order, OrderRating, PlacedOrder, Product, ProductDetail, ProductQuery, Review, ServerQuote, ServerSlots,
+  SupportMessage, SupportStatus, Tint, Unit, UserProfile,
 } from '../models/types';
 import { supabase } from './supabase';
 
@@ -261,7 +263,7 @@ interface OrderRow {
   promised_by?: string | null;
   wallet_paise?: number;
   order_number?: string | null; slot_id?: string | null; coupon_code?: string | null;
-  subtotal_paise?: number; discount_paise?: number; delivery_paise?: number; handling_paise?: number; rain_paise?: number;
+  subtotal_paise?: number; mrp_total_paise?: number; discount_paise?: number; delivery_paise?: number; handling_paise?: number; rain_paise?: number;
   delivery_fee_waived_paise?: number;
   order_ratings: { order_rating: number | null; rider_rating?: number | null; comment?: string | null } | null;
 }
@@ -285,7 +287,7 @@ function toOrder(r: OrderRow): Order {
     id: r.public_id, uuid: r.id, placedAt: when(r.placed_at), status: ORDER_STATUS[r.status] ?? 0,
     items: r.order_items.flatMap((i) => (i.product_id ? [{ id: i.product_id, qty: i.qty, price: i.price_paise / 100, ...(i.name ? { name: i.name } : {}) }] : [])),
     times: STEP_STATUSES.map((s) => { const h = r.status_history?.find((e) => e.status === s); return h ? clock(h.at) : ''; }),
-    preorder: r.is_preorder, paid: r.payment_status === 'paid',
+    preorder: r.is_preorder, paid: r.payment_status === 'paid', paymentStatus: r.payment_status,
     ...(r.promised_by ? { promisedBy: clock(r.promised_by) } : {}),
     rated: !!r.order_ratings?.order_rating,
     ...(r.order_ratings ? {
@@ -308,7 +310,7 @@ function toOrder(r: OrderRow): Order {
     ...(r.order_number ? { orderNumber: String(r.order_number) } : {}),
     ...(r.subtotal_paise !== undefined ? {
       bill: {
-        subtotal: r.subtotal_paise / 100, discount: (r.discount_paise ?? 0) / 100, delivery: (r.delivery_paise ?? 0) / 100,
+        subtotal: r.subtotal_paise / 100, mrpTotal: (r.mrp_total_paise ?? r.subtotal_paise) / 100, discount: (r.discount_paise ?? 0) / 100, delivery: (r.delivery_paise ?? 0) / 100,
         handling: (r.handling_paise ?? 0) / 100, rain: (r.rain_paise ?? 0) / 100, deliveryWaived: (r.delivery_fee_waived_paise ?? 0) / 100,
         ...(r.coupon_code ? { coupon: r.coupon_code } : {}),
       },
@@ -423,7 +425,12 @@ export const api = {
       if (error || !data.user) throw authError(error, 'Incorrect OTP. Try again.');
       return { user: await profileOf(data.user) };
     },
-    signOut: async () => { await supabase?.auth.signOut(); },
+    signOut: async () => {
+      // Stop pushes to this phone for the account that's leaving (while the session can still write its profile).
+      const uid = (await supabase?.auth.getSession())?.data.session?.user.id;
+      if (uid) await supabase!.from('profiles').update({ push_token: null }).eq('user_id', uid).then(() => undefined, () => undefined);
+      await supabase?.auth.signOut();
+    },
     /** Profile shown in the app for a Supabase user (profiles row is created by the signup trigger). */
     profile: (user: User) => profileOf(user),
     /** Whether this account has seen onboarding (`profiles.onboarded`); null when signed out or in mock mode. */
@@ -462,6 +469,8 @@ export const api = {
       const gone = await syncCart(items);
       return { ...(await callFn<ServerQuote>('cart-quote', { coupon_code: couponCode })), gone };
     },
+    /** Empties the person's server cart (the local cart became empty), so another device or a later quote never sees old lines. */
+    clear: async (): Promise<void> => { await syncCart({}); },
   },
   coupons: {
     /** Offers shown under the coupon field. */
@@ -539,7 +548,7 @@ export const api = {
     /** The person's orders, newest first (live mode). */
     list: async (): Promise<Order[]> => {
       const { data, error } = await supabase!.from('orders')
-        .select('id, public_id, status, placed_at, delivered_at, slot_label, slot_date, payment_method, total_paise, cancel_reason, address, riders(name, rating, vehicle, phone), order_items(product_id, qty, price_paise, name), status_history, is_preorder, payment_status, promised_by, wallet_paise, order_number::text, slot_id, coupon_code, subtotal_paise, discount_paise, delivery_paise, handling_paise, rain_paise, delivery_fee_waived_paise')
+        .select('id, public_id, status, placed_at, delivered_at, slot_label, slot_date, payment_method, total_paise, cancel_reason, address, riders(name, rating, vehicle, phone), order_items(product_id, qty, price_paise, name), status_history, is_preorder, payment_status, promised_by, wallet_paise, order_number::text, slot_id, coupon_code, subtotal_paise, discount_paise, delivery_paise, handling_paise, rain_paise, delivery_fee_waived_paise, mrp_total_paise')
         .order('placed_at', { ascending: false });
       if (error) throw new ApiError(error.message, 'network');
       // Rated orders, asked separately so the order list still loads on a database without the ratings migration.
@@ -622,16 +631,40 @@ export const api = {
       }
     },
   },
+  push: {
+    /** Saves this phone's Expo push token on the signed-in person's profile; send-push reads it. */
+    save: async (token: string): Promise<void> => {
+      if (!supabase) return;
+      const uid = (await supabase.auth.getSession()).data.session?.user.id;
+      if (!uid) return;
+      const { error } = await supabase.from('profiles').update({ push_token: token }).eq('user_id', uid);
+      if (error) throw new ApiError(error.message, 'network');
+    },
+  },
   service: {
-    /** Current service mode and instant-delivery window (null when off), then live changes (Realtime). Returns an unsubscribe. */
-    watch: (onStatus: (mode: 'normal' | 'rain' | 'closed', instant: { min: number; max: number } | null) => void): (() => void) => {
+    /** Current service mode, instant-delivery window (null when off), store location and store hours, then live changes (Realtime). Returns an unsubscribe. */
+    watch: (onStatus: (mode: 'normal' | 'rain' | 'closed', instant: { min: number; max: number } | null, store: LatLng | null, hours: StoreHours | null) => void): (() => void) => {
       if (!supabase) return () => undefined;
-      type Row = { mode?: 'normal' | 'rain' | 'closed'; instant_enabled?: boolean; instant_min_minutes?: number; instant_max_minutes?: number };
+      type Row = {
+        mode?: 'normal' | 'rain' | 'closed'; instant_enabled?: boolean; instant_min_minutes?: number; instant_max_minutes?: number;
+        latitude?: number | null; longitude?: number | null; opens_at?: string; last_order_at?: string;
+      };
+      let firstSlot = '';
+      let last: Row | null = null;
       const emit = (r: Row | null) => {
-        if (r?.mode) onStatus(r.mode, r.instant_enabled && r.instant_min_minutes && r.instant_max_minutes ? { min: r.instant_min_minutes, max: r.instant_max_minutes } : null);
+        if (r) last = r;
+        if (!r?.mode) return;
+        onStatus(r.mode, r.instant_enabled && r.instant_min_minutes && r.instant_max_minutes ? { min: r.instant_min_minutes, max: r.instant_max_minutes } : null,
+          r.latitude != null && r.longitude != null ? { lat: r.latitude, lng: r.longitude } : null,
+          r.opens_at && r.last_order_at && firstSlot ? { opensAt: r.opens_at, lastOrderAt: r.last_order_at, firstSlot } : null);
       };
       // `*` so a database without the instant-delivery migration still answers (instant then stays off).
       supabase.from('service_status').select('*').single().then(({ data }) => emit(data as Row | null));
+      // The earliest slot, for "Tomorrow, 7 – 9 AM" after the last same-day order.
+      supabase.from('delivery_slots').select('label').order('sort').limit(1).maybeSingle().then(({ data }) => {
+        firstSlot = (data?.label as string | undefined) ?? '';
+        if (last) emit(last);
+      });
       const ch = supabase.channel('service_status')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_status' }, (p) => emit(p.new as Row))
         .subscribe();
@@ -651,17 +684,97 @@ export const api = {
     },
   },
   support: {
-    reply: (text: string) => mock(() => supportReply(text), 900),
-    faqs: () => route(() => http<typeof db.FAQS>('/support/faqs'), () => mock(() => (config.empty ? [] : db.FAQS), 300)),
+    /** The person's support messages, newest last; `before` (ISO) pages back. Plus the status of their open conversation. */
+    history: async (before?: string): Promise<{ messages: SupportMessage[]; status: SupportStatus | null; more: boolean }> => {
+      if (!supabase) return mock(() => ({ messages: [], status: null, more: false }), 300);
+      let q = supabase.from('support_messages').select(SUPPORT_MSG).order('created_at', { ascending: false }).limit(SUPPORT_PAGE);
+      if (before) q = q.lt('created_at', before);
+      const [msgs, thread] = await Promise.all([
+        q, before ? null : supabase.from('support_threads').select('status').neq('status', 'closed').maybeSingle(),
+      ]);
+      if (msgs.error) throw new ApiError(msgs.error.message, 'network');
+      const rows = (msgs.data ?? []) as SupportRow[];
+      return { messages: rows.reverse().map(toSupportMessage), status: (thread?.data?.status as SupportStatus | undefined) ?? null, more: rows.length === SUPPORT_PAGE };
+    },
+    /** Saves a message on the server, which answers with the bot reply (none once a person has the conversation). */
+    send: async (message: string, orderId?: string): Promise<{ messages: SupportMessage[]; status: SupportStatus }> => {
+      if (!supabase) {
+        return mock(() => ({ status: 'waiting' as const, messages: [
+          { id: `m${Date.now()}`, from: 'me' as const, text: message, at: new Date().toISOString() },
+          { id: `b${Date.now()}`, from: 'bot' as const, text: 'Thanks for your message. A FreshKart team member will reply here.', at: new Date().toISOString() },
+        ] }), 600);
+      }
+      const r = await callFn<{ status: SupportStatus; messages: SupportRow[] }>('support-message', { message, ...(orderId ? { order_id: orderId } : {}) });
+      return { status: r.status, messages: r.messages.map(toSupportMessage) };
+    },
+    /** New messages in the person's conversations (staff replies arrive here), live through Realtime. Returns an unsubscribe. */
+    watch: (onMessage: (m: SupportMessage) => void): (() => void) => {
+      if (!supabase) return () => undefined;
+      const ch = supabase.channel('support_messages')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages' }, (p) => onMessage(toSupportMessage(p.new as SupportRow)))
+        .subscribe();
+      return () => { supabase!.removeChannel(ch); };
+    },
+    faqs: async () => {
+      if (!supabase) return route(() => http<typeof db.FAQS>('/support/faqs'), () => mock(() => (config.empty ? [] : db.FAQS), 300));
+      const { data, error } = await supabase.from('faqs').select('id, topic, question, answer').order('sort');
+      if (error) throw new ApiError(error.message, 'network');
+      return (data ?? []).map((f) => ({ id: f.id as string, topic: f.topic as string, q: f.question as string, a: f.answer as string }));
+    },
+  },
+  notifications: {
+    /** The signed-in person's notifications, newest first (one page). Mock: the sample list. */
+    /** Plus `unread`: every unread one on the server, not only those on this page. */
+    list: async (): Promise<{ list: Notification[]; unread: number }> => {
+      if (!supabase) return mock(() => ({ list: db.NOTIFICATIONS, unread: db.NOTIFICATIONS.filter((n) => !n.read).length }), 200);
+      const [rows, unread] = await Promise.all([
+        supabase.from('notifications').select(NOTIF_COLS).order('created_at', { ascending: false }).limit(NOTIF_PAGE),
+        supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null),
+      ]);
+      if (rows.error) throw new ApiError(rows.error.message, 'network');
+      return { list: ((rows.data ?? []) as NotifRow[]).map(toNotification), unread: unread.count ?? 0 };
+    },
+    /** Marks one (or every unread) notification read on the server. RLS and a trigger let the owner change `read_at` only. */
+    markRead: async (id: string | 'all'): Promise<void> => {
+      if (!supabase) return;
+      const q = supabase.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null);
+      const { error } = await (id === 'all' ? q : q.eq('id', id));
+      if (error) throw new ApiError(error.message, 'network');
+    },
+    /** Calls `onChange` when a notification is added or changed (Realtime; RLS sends only the person's own). Returns an unsubscribe. */
+    watch: (onChange: () => void): (() => void) => {
+      if (!supabase) return () => undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const ch = supabase.channel('notifications')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => { clearTimeout(timer); timer = setTimeout(onChange, 300); })
+        .subscribe();
+      return () => { clearTimeout(timer); supabase!.removeChannel(ch); };
+    },
   },
   pricing: { delivery: DELIVERY },
 };
 
-function supportReply(text: string): string {
-  const t = text.toLowerCase();
-  if (/refund|money|charged/.test(t)) return 'I can help with that. Refunds for missing or damaged items go back to your original payment method — UPI within 2–4 hours. Which order is this about?';
-  if (/late|where|track|deliver/.test(t)) return 'Your order FK-20481 is out for delivery with Ravi and should arrive by 1:30 PM. Want me to share his number?';
-  if (/fresh|bad|rotten|quality|damaged/.test(t)) return 'Sorry about that! Send a photo of the item and I’ll arrange a replacement or refund right away.';
-  if (/cancel/.test(t)) return 'Orders can be cancelled until they’re packed. FK-20481 is already out for delivery, but I can help with a return at the door.';
-  return 'Thanks for reaching out! A FreshKart specialist will join shortly. Meanwhile, you can pick a topic below.';
+// RLS returns only the person's own rows, so the Realtime feed needs no filter.
+const SUPPORT_MSG = 'id, sender, body, actions, created_at';
+const SUPPORT_PAGE = 30;
+interface SupportRow { id: string; sender: 'user' | 'bot' | 'agent'; body: string; actions: SupportMessage['actions'] | null; created_at: string }
+const toSupportMessage = (r: SupportRow): SupportMessage => ({
+  id: r.id, from: r.sender === 'user' ? 'me' : r.sender, text: r.body, at: r.created_at, ...(r.actions?.length ? { actions: r.actions } : {}),
+});
+
+const NOTIF_COLS = 'id, kind, title, body, read_at, created_at, data, deep_link';
+const NOTIF_PAGE = 50;
+interface NotifRow { id: string; kind: string; title: string; body: string; read_at: string | null; created_at: string; data: { public_id?: string } | null; deep_link: string | null }
+/** "Just now", "12 min ago", "3 hr ago", "Yesterday", "4 days ago", then the date. */
+function since(iso: string): string {
+  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (min < 1) return 'Just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 24 * 60) return `${Math.floor(min / 60)} hr ago`;
+  const days = Math.floor(min / (24 * 60));
+  return days === 1 ? 'Yesterday' : days < 7 ? `${days} days ago` : when(iso);
 }
+const toNotification = (r: NotifRow): Notification => ({
+  id: r.id, kind: r.kind, title: r.title, body: r.body, time: since(r.created_at), read: r.read_at != null,
+  order: r.data?.public_id ?? /\/tracking\/(FK-\d+)/.exec(r.deep_link ?? '')?.[1],
+});

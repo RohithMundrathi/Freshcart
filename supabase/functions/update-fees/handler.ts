@@ -11,7 +11,7 @@ export const FEE_LIMITS = {
 } as const;
 
 const LABEL: Record<keyof typeof FEE_LIMITS, string> = {
-  delivery_fee_paise: 'delivery fee', free_above_paise: 'free-delivery amount', handling_fee_paise: 'handling fee', rain_fee_paise: 'rain fee',
+  delivery_fee_paise: 'delivery fee', free_above_paise: 'free-delivery amount', handling_fee_paise: 'platform fee', rain_fee_paise: 'rain fee',
 };
 
 const paise = (k: keyof typeof FEE_LIMITS) => z.number({ required_error: `Enter the ${LABEL[k]}.`, invalid_type_error: `Enter the ${LABEL[k]}.` })

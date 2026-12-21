@@ -12,13 +12,15 @@ import { KINDS, NOTIFICATIONS_COPY as COPY, PUSH, type NotifKind } from '../data
 import { usePushPermission } from '../hooks/usePushPermission';
 import type { Notification } from '../models/types';
 import { ROUTES } from '../navigation/routes';
-import { useOrders, useUI } from '../state';
+import { api } from '../api/client';
+import { useOrders, useToast, useUI } from '../state';
 import { useTheme } from '../theme';
 
-/** Where a notification leads: the order it names (or the live one), the discount listing, or the arrival's product. */
+/** Where a notification leads: the order it is about (or the one its text names, else the live one), support, the discount listing, or the arrival's product. */
 function routeFor(n: Notification, orders: ReturnType<typeof useOrders>) {
+  if (n.kind === 'support') return ROUTES.support;
   if (n.kind === 'order' || n.kind === 'delivery') {
-    const id = /FK-\d+/.exec(`${n.title} ${n.body}`)?.[0] ?? orders.list.find((o) => o.status >= 0 && o.status < 4)?.id ?? orders.list[0]?.id;
+    const id = n.order ?? /FK-\d+/.exec(`${n.title} ${n.body}`)?.[0] ?? orders.list.find((o) => o.status >= 0 && o.status < 4)?.id ?? orders.list[0]?.id;
     return id ? ROUTES.tracking(id) : ROUTES.orders;
   }
   if (n.kind === 'offer') return ROUTES.listing({ sort: 'discount' });
@@ -33,6 +35,12 @@ export default function NotificationsScreen() {
   const ui = useUI();
   const orders = useOrders();
   const push = usePushPermission();
+  const toast = useToast();
+  /** Read on the device at once, then on the server (a failure is a Toast; the next sync shows the truth). */
+  const markRead = (id: string | 'all') => {
+    ui.markRead(id);
+    api.notifications.markRead(id).catch(() => toast.show({ type: 'error', message: COPY.markFailed }));
+  };
   const [filter, setFilter] = useState<'all' | NotifKind>('all');
 
   const list = ui.notifications.filter((n) => filter === 'all' || n.kind === filter);
@@ -44,7 +52,7 @@ export default function NotificationsScreen() {
       <View style={{ backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: space.s1_5 }}>
         <AppBar
           title={COPY.title} surface onBack={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.home))}
-          actions={ui.unread > 0 ? <Button variant="ghost" size="sm" onPress={() => ui.markRead('all')}>{COPY.markAll}</Button> : undefined}
+          actions={ui.unread > 0 ? <Button variant="ghost" size="sm" onPress={() => markRead('all')}>{COPY.markAll}</Button> : undefined}
         />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ ...side, gap: space.s1, alignItems: 'center' }}>
           <Chip active={filter === 'all'} onPress={() => setFilter('all')} count={ui.unread || undefined}>{COPY.all}</Chip>
@@ -64,7 +72,7 @@ export default function NotificationsScreen() {
         {list.length === 0 ? (
           <EmptyState art="organic" icon="bell" title={COPY.empty.title} message={COPY.empty.message} />
         ) : list.map((n) => (
-          <NotificationRow key={n.id} notification={n} onPress={(x) => { ui.markRead(x.id); router.push(routeFor(x, orders)); }} />
+          <NotificationRow key={n.id} notification={n} onPress={(x) => { if (!x.read) markRead(x.id); router.push(routeFor(x, orders)); }} />
         ))}
       </ScrollView>
     </View>

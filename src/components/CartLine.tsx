@@ -37,7 +37,7 @@ export function CartLine({ product: p, qty, onQtyChange, onOpen, packs, onPack, 
         <Text variant="label" numberOfLines={2}>{p.name}</Text>
         {packs && packs.length > 1 && onPack ? (
           <View style={{ alignSelf: 'flex-start' }}>
-            <SortDropdown value={p.id} options={packs} onChange={onPack} icon={null} a11yLabel={(c) => CART.pack(p.name, c)} />
+            <SortDropdown value={p.id} options={packs} onChange={onPack} icon={null} align="left" a11yLabel={(c) => CART.pack(p.name, c)} />
           </View>
         ) : (
           <Text variant="caption" color="inkMuted">{pack}</Text>

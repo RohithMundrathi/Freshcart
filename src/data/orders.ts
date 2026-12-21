@@ -1,17 +1,16 @@
 // Copy for the My Orders screen (orders.jsx · OrdersScreen).
 import type { Order } from '../models/types';
 
-export type OrderTab = 'active' | 'completed' | 'cancelled';
+export type OrderTab = 'active' | 'past';
 
 export const ORDERS = {
   title: 'My orders',
   tabs: [
     { value: 'active', label: 'Active' },
-    { value: 'completed', label: 'Completed' },
-    { value: 'cancelled', label: 'Cancelled' },
+    { value: 'past', label: 'Past orders' },
   ] as { value: OrderTab; label: string }[],
   empty: {
-    title: (tab: OrderTab) => `No ${tab} orders`,
+    title: (tab: OrderTab) => (tab === 'active' ? 'No active orders' : 'No past orders'),
     active: 'Orders on their way to you will show up here.',
     other: 'Nothing here yet.',
     action: 'Start shopping',
@@ -40,8 +39,12 @@ export const ORDERS = {
   shareTitle: (id: string) => `Invoice ${id}`,
 } as const;
 
+/** Mock orders carry no payment status: keep them visible. */
+const moneyMoved = (o: Order) => o.paymentStatus === undefined || !!o.wallet || ['paid', 'refund_pending', 'refunded'].includes(o.paymentStatus);
+
 export const groupOrders = (list: Order[]): Record<OrderTab, Order[]> => ({
   active: list.filter((o) => o.status >= 0 && o.status < 4),
-  completed: list.filter((o) => o.status === 4),
-  cancelled: list.filter((o) => o.status < 0),
+  // Delivered orders, plus cancelled ones where money moved (a refund or wallet return the customer will want to follow).
+  // Cancellations with no payment (abandoned or failed payment, unpaid COD) are hidden: nothing for the customer to track.
+  past: list.filter((o) => o.status === 4 || (o.status < 0 && moneyMoved(o))),
 });

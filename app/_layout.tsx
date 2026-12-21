@@ -1,3 +1,4 @@
+import { usePushRegistration } from '../src/hooks/usePushRegistration';
 import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { useFonts } from 'expo-font';
@@ -5,6 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthSync } from '../src/hooks/useAuthSync';
+import { useNotificationsSync } from '../src/hooks/useNotificationsSync';
 import { useOrdersSync } from '../src/hooks/useOrdersSync';
 import { useServiceStatus } from '../src/hooks/useServiceStatus';
 import { registerDevMenu } from '../src/dev/devMenu';
@@ -32,8 +34,10 @@ export default function RootLayout() {
   const [loaded, error] = useFonts(FIGTREE_FONTS);
   const hydrated = useHydrated([useCartStore, useWishlistStore, useUserStore]);
   useAuthSync();
+  usePushRegistration();
   useServiceStatus();
   useOrdersSync();
+  useNotificationsSync();
   const ready = (loaded || !!error) && hydrated;
 
   useEffect(() => {

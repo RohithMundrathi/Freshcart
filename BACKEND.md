@@ -81,7 +81,8 @@ Functions in `supabase/functions/`, documented with curl examples in `supabase/f
 | `rider-location` | rider | Latest position for the active order |
 | `generate-invoice` | owner | PDF to the `invoices` bucket, 1-hour signed URL, cached in `orders.invoice_path` |
 | `reorder` | owner | Orders items back into the cart, reports added and skipped |
-| `support-chat` | user | Stores the message, auto-replies through a swappable `ReplyProvider` |
+| `support-message` | user | Saves the message to the customer's one open thread and a bot reply built from their real orders, refund status and wallet (keyword intents in `_shared/support.ts`); missing/damaged, "talk to a person" or unknown sets the thread `waiting` and the bot stays quiet after that; 20 messages a minute (429) |
+| `admin-support` | admin | `reply` (staff message, takes the thread, `support` notification so the push fires), `close`, `assign` (to me) |
 | `send-push` | database (shared secret) | Expo push for new notifications, honours `notif_prefs`, removes dead tokens |
 | `service-status` | admin | normal / rain / closed; rain notifies the area, leaving rain clears it |
 | `instant-delivery` | admin | Instant delivery on/off and its window in minutes (`service_status.instant_*`); `delivery-slots` then offers `instant` and `place-order` takes `slot_id: 'instant'` (migration `20261221120000_instant_delivery.sql`) |
@@ -114,7 +115,7 @@ Known gaps: unpaid online orders keep their stock until the payment fails or the
 | 11 | Wishlist | `wishlist_items`, `products` | | |
 | 12 | Profile | `profiles`, `addresses`, storage `avatars` | | |
 | 13 | Notifications | `notifications` | `send-push` (server side) | `notifications` |
-| 14 | Support | `support_threads`, `support_messages`, `faqs` | `support-chat` | `support_messages` |
+| 14 | Support | `support_threads`, `support_messages`, `faqs` | `support-message`, `admin-support` | `support_messages` |
 | 15 | Rain Mode | `service_status`, `app_settings` | `service-status` (admin) | `service_status` |
 | 16 | Shop Closed | `service_status`, `delivery_slots` | `delivery-slots` | `service_status` |
 
@@ -138,7 +139,7 @@ Not built (on purpose): switching transport by load. The 200-connection threshol
 
 Migration `20261213120600_realtime_jobs.sql`, tests in `tests/database/jobs.test.sql`.
 
-- **Realtime:** `orders`, `rider_locations`, `notifications`, `support_messages`, `service_status` (and admin-only `rain_suggestions`) are in the `supabase_realtime` publication. RLS still decides who receives which row.
+- **Realtime:** `orders`, `rider_locations`, `notifications`, `support_messages`, `support_threads`, `service_status` (and admin-only `rain_suggestions`) are in the `supabase_realtime` publication. RLS still decides who receives which row.
 - **Order status to notification:** the `orders_status_notify` trigger inserts a notification on every status change (confirmed, packed, out for delivery, delivered, cancelled, and "Payment failed" for a failed payment). A trigger adds `deep_link` (`/tracking/<public id>`) to any notification about an order, and the existing `notifications_push` trigger calls `send-push`, which passes the deep link in the push data. `advance_order`, `mark_order_paid` and `cancel-order` no longer insert their own notifications.
 - **pg_cron (UTC):**
 
@@ -208,7 +209,7 @@ See `supabase/.env.example`: Razorpay key id, key secret and webhook secret; Exp
 Migrations `20261213120000_schema.sql` (tables) and `20261213120100_rls.sql` (RLS, grants, policies). Every table has RLS enabled.
 
 - Public read: categories, product_categories, active products, reviews, delivery_slots, service_status, faqs, app_settings. Coupons are admin-only; clients read the `coupons_public` view (active only; code, title, detail, min, type, value, cap, first-order flag, starts/expires since `20261222140000_coupon_admin.sql`, so the app can draw the coupon card).
-- Owner only (`user_id = auth.uid()`): profiles, addresses, wishlist_items, cart_items, notifications (update trips a trigger unless only `read_at` changes), support_threads, support_messages (insert only as `sender = 'user'`).
+- Owner only (`user_id = auth.uid()`): profiles, addresses, wishlist_items, cart_items, notifications (update trips a trigger unless only `read_at` changes), support_threads, support_messages (read only: support-message and admin-support write them, so bot and staff messages can't be forged).
 - orders, order_items, rider_locations: owner SELECT only. All writes go through Edge Functions with the service role.
 - reviews: insert/update own, only for a product in one of your delivered orders (`has_delivered_product`, SECURITY DEFINER).
 - Admin: JWT `app_metadata.role = 'admin'` (set server-side, never by clients) has full access via an "admin full access" policy on each table.

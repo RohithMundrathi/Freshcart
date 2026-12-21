@@ -16,6 +16,7 @@ export const useNavStatus = () => {
     const ch = db.channel('nav-status')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'service_status' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'support_threads' }, refresh)
       .subscribe();
     return () => { db.removeChannel(ch); };
   }, [qc]);
@@ -26,13 +27,16 @@ export const useNavStatus = () => {
     queryFn: async () => {
       const db = createClient();
       const count = (q: PromiseLike<{ count: number | null }>) => q.then((r) => r.count ?? 0);
-      const [openOrders, refunds, lowStock, svc] = await Promise.all([
+      const [openOrders, awaiting, refunds, lowStock, svc, waitingChats] = await Promise.all([
         count(db.from('orders').select('id', { count: 'exact', head: true }).in('status', ['placed', 'confirmed', 'packed'])),
+        // Placed, waiting for staff to confirm: shown in the browser tab title.
+        count(db.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'placed')),
         count(db.from('orders').select('id', { count: 'exact', head: true }).eq('payment_status', 'refund_pending')),
         count(db.from('products').select('id', { count: 'exact', head: true }).eq('is_active', true).lt('stock', 10)),
         db.from('service_status').select('mode, opens_at, closes_at').single(),
+        count(db.from('support_threads').select('id', { count: 'exact', head: true }).eq('status', 'waiting')),
       ]);
-      return { openOrders, refunds, lowStock, mode: (svc.data?.mode ?? 'normal') as 'normal' | 'rain' | 'closed', opens: svc.data?.opens_at, closes: svc.data?.closes_at };
+      return { openOrders, awaiting, refunds, lowStock, waitingChats, mode: (svc.data?.mode ?? 'normal') as 'normal' | 'rain' | 'closed', opens: svc.data?.opens_at, closes: svc.data?.closes_at };
     },
   });
 };

@@ -32,8 +32,8 @@ import { ROUTES } from '../navigation/routes';
 import { getProduct, useHydrated, useOrders, useToast, useUI, useUser, useUserStore } from '../state';
 import { FONT_FAMILY, useTheme } from '../theme';
 
-/** From the web reference: the ETA card pulls up over the map, item thumbnail edge, agent avatar. */
-const SPEC = { cardOverlap: 36, itemArt: 40, agentAvatar: 48, well: 72, wellLoader: 48, wellAnimation: 64 } as const;
+/** From the web reference: the ETA card pulls up over the map, item thumbnail edge, agent avatar; the wait before a deep-linked order counts as missing (same as the summary). */
+const SPEC = { cardOverlap: 36, itemArt: 40, agentAvatar: 48, well: 72, wellLoader: 48, wellAnimation: 64, missingMs: 4000 } as const;
 
 /** The animation for each status (placed, confirmed, packed, out for delivery, delivered). Cancelled has none. */
 const STATUS_ANIMATION: AnimationName[] = ['loader-leaf', 'order-packing', 'order-packing', 'delivery-scooter', 'delivered'];
@@ -63,14 +63,23 @@ export default function OrderTrackingScreen() {
   const ready = useHydrated([useUserStore]);
   const [cancel, setCancel] = useState(false);
 
-  const o = (id ? orders.get(id) : undefined) ?? orders.list.find((x) => x.status >= 0 && x.status < 4) ?? orders.list[0];
+  // An explicit id never falls back to another order (a list still loading or reloading must not open, or redirect to, a different one).
+  const o = id ? orders.get(id) : (orders.list.find((x) => x.status >= 0 && x.status < 4) ?? orders.list[0]);
   const status = o?.status ?? 0;
   const oid = o?.id;
   const prev = useRef(status);
+  // The status this order had when it first showed up here: a list that loads late is not a status change.
+  const opened = useRef<{ id: string; status: number } | null>(null);
+  if (o && opened.current?.id !== o.id) { opened.current = { id: o.id, status: o.status }; prev.current = o.status; }
+  // A deep link can arrive before the orders list loads: wait a moment before calling the order missing (as the summary does).
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setWaited(true), SPEC.missingMs); return () => clearTimeout(t); }, []);
   const addr = o ? (o.address ?? user.addresses.find((a) => a.id === o.addressId) ?? user.address) : undefined;
+  // Real map for every active step (store and home pins); the rider pin and live updates only once out for delivery.
+  const mapLive = !!supabase && status >= 0 && status < 4;
   const live = !!supabase && status === 3;
   const rider = useRiderLocation(o?.uuid, live);
-  const dest = useDestination(live ? o?.uuid : undefined, addr ? `${addr.line1}, ${addr.city}` : undefined);
+  const dest = useDestination(mapLive ? o?.uuid : undefined, addr ? [`${addr.line1}, ${addr.line2}, ${addr.city}`, `${addr.line2}, ${addr.city}`].map((s) => s.replace(/(, )+/g, ', ').replace(/^, |, $/g, '')) : undefined);
   const away = rider.position && dest ? etaMinutes(distanceMeters(rider.position, dest)) : null;
 
   // Demo (mock mode only): step the order forward every few seconds until it is delivered. With Supabase the status comes from the server.
@@ -78,6 +87,15 @@ export default function OrderTrackingScreen() {
     if (supabase || !oid || status < 0 || status >= 4) return;
     const t = setTimeout(() => orders.advance(oid), TRACKING.advanceMs);
     return () => clearTimeout(t);
+  }, [oid, status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tracking is for orders on their way. A cancelled order (opened, or cancelled while watching) and an order that was
+  // already delivered when opened go to the order summary instead of a map and a step list.
+  // Once per opened order.
+  const redirected = useRef<string | null>(null);
+  useEffect(() => {
+    if (!oid || redirected.current === oid) return;
+    if (status < 0 || (status === 4 && opened.current?.status === 4)) { redirected.current = oid; router.replace(ROUTES.orderSummary(oid)); }
   }, [oid, status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -92,7 +110,7 @@ export default function OrderTrackingScreen() {
   const side = { paddingLeft: gutter + insets.left, paddingRight: gutter + insets.right };
   const bar = <AppBar title={TRACKING.title} onBack={back} surface actions={<IconButton icon="help" label="Help" onPress={() => router.push(ROUTES.support)} />} />;
 
-  if (!ready) {
+  if (!ready || (!o && !!supabase && !waited)) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }} accessibilityLabel="Loading order" accessibilityLiveRegion="polite">
         {bar}
@@ -134,9 +152,10 @@ export default function OrderTrackingScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {bar}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, space.s1_5) + space.s3 }}>
-        {live
-          ? <LiveRouteMap position={rider.position} destination={dest} stale={rider.stale} now={rider.now} progress={Math.max(0, Math.min(1, status / 4))} label={TRACKING.mapLabel} />
-          : <LiveMap progress={Math.max(0, Math.min(1, status / 4))} caption={TRACKING.mapCaption} label={TRACKING.mapLabel} />}
+        {mapLive
+          ? <LiveRouteMap position={live ? rider.position : null} destination={dest} origin={ui.store} waiting={live ? undefined : TRACKING.live.atStore}
+              stale={rider.stale} now={rider.now} progress={Math.max(0, Math.min(1, status / 4))} label={TRACKING.mapLabel} />
+          : <LiveMap progress={Math.max(0, Math.min(1, status / 4))} caption={delivered ? TRACKING.mapDelivered : TRACKING.mapCaption} label={TRACKING.mapLabel} />}
         <View style={{ ...side, paddingTop: space.s2, marginTop: -SPEC.cardOverlap, gap: space.s1_5 }}>
           <View style={[{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space.s2 }, shadow.md]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s1 }}>
