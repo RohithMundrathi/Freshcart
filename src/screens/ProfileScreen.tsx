@@ -1,3 +1,4 @@
+import { supabase } from '../api/supabase';
 import React, { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -20,12 +21,12 @@ import { Switch } from '../components/Switch';
 import { Text } from '../components/Text';
 import { TextField } from '../components/TextField';
 import { WalletCard } from '../components/WalletCard';
-import { PAYMENT_METHODS } from '../data/catalog';
+import { LIVE_PAYMENT_METHODS, PAYMENT_METHODS } from '../data/catalog';
 import { PROFILE } from '../data/profile';
 import { formatINR } from '../models/product';
 import type { UserProfile } from '../models/types';
 import { ROUTES } from '../navigation/routes';
-import { useHydrated, useOrders, useToast, useUI, useUser, useUserStore, useWishlist } from '../state';
+import { useCartStore, useHydrated, useOrders, useToast, useUI, useUser, useUserStore, useWishlist } from '../state';
 import { useTheme } from '../theme';
 
 type SheetName = null | 'edit' | 'addr' | 'pay' | 'about';
@@ -46,7 +47,11 @@ export default function ProfileScreen() {
   const [draft, setDraft] = useState<UserProfile>(user.profile);
   const [saving, setSaving] = useState(false);
   const [logout, setLogout] = useState(false);
-  const [pay, setPay] = useState('upi');
+  // The same remembered choice checkout opens with (cart store), from the same list checkout offers.
+  const methods = supabase ? LIVE_PAYMENT_METHODS : PAYMENT_METHODS;
+  const savedPay = useCartStore((s) => s.payMethod);
+  const setPay = useCartStore((s) => s.setPayMethod);
+  const pay = (methods.find((m) => m.id === savedPay) ?? methods[0]).id;
   const [wallet, setWallet] = useState<number | null>(null);
 
   // Not critical: if the balance can't load, the row stays hidden rather than showing a wrong figure.
@@ -192,7 +197,7 @@ export default function ProfileScreen() {
 
       <Sheet open={sheet === 'pay'} onClose={() => setSheet(null)} title={PROFILE.payments.title}>
         <View accessibilityRole="radiogroup" style={{ gap: space.s1 }}>
-          {PAYMENT_METHODS.map((m) => (
+          {methods.map((m) => (
             <PaymentOption key={m.id} method={m} selected={pay === m.id} onSelect={(id) => { setPay(id); toast.show({ type: 'success', message: PROFILE.payments.makeDefault(m.label) }); }} />
           ))}
         </View>

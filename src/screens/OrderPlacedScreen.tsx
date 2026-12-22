@@ -20,7 +20,7 @@ import { getProduct, useOrders, useUI } from '../state';
 import { useTheme } from '../theme';
 
 /** Screen 17 measurements: the animation, the arrival icon tile, the item thumbnails (orders.jsx · OrderPlacedScreen). */
-const SPEC = { animation: 220, tile: 44, thumb: 44, maxThumbs: 6, tick: 40, fps: 60 } as const;
+const SPEC = { animation: 220, tile: 44, thumb: 44, maxThumbs: 6, tick: 40, fps: 60, missingMs: 4000 } as const;
 
 /** Shown after checkout: the order-placed animation plays once, then the title, arrival slot, order summary and what to do next. */
 export default function OrderPlacedScreen() {
@@ -34,7 +34,11 @@ export default function OrderPlacedScreen() {
   const [done, setDone] = useState(false);
   const buzzed = useRef(false);
 
-  const o = (id ? orders.get(id) : undefined) ?? orders.list[0];
+  // An explicit id never falls back to another order. Checkout adds the order before opening this screen; after a restart
+  // the list may still be loading, so give it a moment before treating the order as gone.
+  const o = id ? orders.get(id) : orders.list[0];
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setWaited(true), SPEC.missingMs); return () => clearTimeout(t); }, []);
 
   // A success tap as the tick lands (about frame 40); once only, straight away under reduced motion.
   useEffect(() => {
@@ -45,7 +49,7 @@ export default function OrderPlacedScreen() {
   }, [reduced]);
 
   // Nothing to show if the order is gone (e.g. the app was restarted on this screen).
-  useEffect(() => { if (!o) router.replace(ROUTES.home); }, [o, router]);
+  useEffect(() => { if (!o && (waited || !id)) router.replace(ROUTES.home); }, [o, waited, id, router]);
   if (!o) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
   const items = o.items.flatMap((i) => { const p = getProduct(i.id); return p ? [p] : []; }) as Product[];
