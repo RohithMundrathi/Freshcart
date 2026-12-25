@@ -1,7 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handleRaw, parseJson } from '../_shared/http.ts';
-import { refundPayment, verifyWebhookSignature } from '../_shared/razorpay.ts';
+import { refundPayment, storedMethod, verifyWebhookSignature } from '../_shared/razorpay.ts';
 import type { Db } from '../_shared/supabase.ts';
 
 const event = z.object({
@@ -12,7 +12,9 @@ const event = z.object({
   }).default({}),
 });
 
-const orderByRazorpayId = async (admin: Db, rzpOrderId: string) => {
+const HANDLED = new Set(['payment.captured', 'payment.failed', 'refund.processed', 'refund.failed']);
+
+const orderByRazorpayId =async (admin: Db, rzpOrderId: string) => {
   const { data } = await admin.from('orders').select('id, total_paise, wallet_paise, payment_status, status').eq('razorpay_order_id', rzpOrderId).maybeSingle();
   return data as { id: string; total_paise: number; wallet_paise?: number; payment_status: string; status: string } | null;
 };
@@ -26,6 +28,10 @@ export const handler = handleRaw(async (req, raw, deps) => {
   const sig = req.headers.get('x-razorpay-signature') ?? '';
   if (!(await verifyWebhookSignature(raw, sig))) throw new HttpError(401, 'BAD_SIGNATURE', 'Signature check failed.');
 
+  // Any non-2xx is retried for 24 hours and then the webhook is switched off, so an event we don't handle gets its 200
+  // before its payload is checked against a shape it might not have.
+  const { event: kind } = parseJson(raw, z.object({ event: z.string() }));
+  if (!HANDLED.has(kind)) return { ok: true, ignored: kind };
   const { event: name, payload } = parseJson(raw, event);
   const admin = deps.admin();
 
@@ -41,6 +47,8 @@ export const handler = handleRaw(async (req, raw, deps) => {
     const { data, error } = await admin.rpc('mark_order_paid', { p_order: order.id, p_payment_id: pay.id });
     if (error) throw new Error(error.message);
     if (data === 'cancelled') {
+      // Razorpay re-delivers and reorders events: a repeat must not refund twice or turn 'refunded' back into 'refund_pending'.
+      if (order.payment_status === 'refund_pending' || order.payment_status === 'refunded') return { ok: true, ignored: 'already_refunding' };
       // Money arrived for an order that was already cancelled (e.g. payment.failed raced a retry): give it back.
       await admin.from('orders').update({ razorpay_payment_id: pay.id, payment_status: 'refund_pending' }).eq('id', order.id);
       try {
@@ -51,8 +59,7 @@ export const handler = handleRaw(async (req, raw, deps) => {
       }
     } else if (pay.method) {
       // Record what the customer actually paid with in Razorpay (they can switch from UPI to card there).
-      // Razorpay's 'wallet' (Paytm etc.) is stored as 'mobile_wallet': 'wallet' means the FreshKart wallet paid it all.
-      await admin.from('orders').update({ payment_method: pay.method === 'wallet' ? 'mobile_wallet' : pay.method }).eq('id', order.id);
+      await admin.from('orders').update({ payment_method: storedMethod(pay.method) }).eq('id', order.id);
     }
     return { ok: true, result: data };
   }

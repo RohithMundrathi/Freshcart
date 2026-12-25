@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import { hmacHex } from '../_shared/razorpay.ts';
-import { fakeDb, ORDER_ID, post, testDeps, USER_ID } from '../_shared/testing.ts';
+import { fakeDb, fakeFetch, ORDER_ID, post, testDeps, USER_ID } from '../_shared/testing.ts';
 import { handler } from './handler.ts';
 
 Deno.env.set('RAZORPAY_KEY_SECRET', 'secret');
@@ -22,6 +22,24 @@ Deno.test('verify-payment marks the order paid when the signature is right', asy
   const res = await handler(post(await body()), testDeps(db));
   assertEquals([res.status, (await res.json()).payment_status], [200, 'paid']);
   assertEquals(rpcCalls[0].args, { p_order: ORDER_ID, p_payment_id: 'pay_1' });
+});
+
+Deno.test('verify-payment records the method used inside Razorpay', async () => {
+  const t: { orders: Record<string, unknown>[] } = { orders: [order({ payment_method: 'card' })] };
+  const { db } = fakeDb(t, { mark_order_paid: () => 'paid' });
+  const { fetch, requests } = fakeFetch({ id: 'pay_1', method: 'wallet' });
+  const res = await handler(post(await body()), testDeps(db, { fetch }));
+  assertEquals([res.status, (await res.json()).payment_method], [200, 'mobile_wallet']);
+  assertEquals(t.orders[0].payment_method, 'mobile_wallet');
+  assertEquals(requests[0].url.endsWith('/payments/pay_1'), true);
+});
+
+Deno.test('verify-payment still succeeds when the method lookup fails', async () => {
+  const t: { orders: Record<string, unknown>[] } = { orders: [order({ payment_method: 'card' })] };
+  const { db } = fakeDb(t, { mark_order_paid: () => 'paid' });
+  const res = await handler(post(await body()), testDeps(db, { fetch: fakeFetch({}, 500).fetch }));
+  assertEquals([res.status, (await res.json()).payment_method], [200, null]);
+  assertEquals(t.orders[0].payment_method, 'card');
 });
 
 Deno.test('verify-payment refuses a forged signature', async () => {

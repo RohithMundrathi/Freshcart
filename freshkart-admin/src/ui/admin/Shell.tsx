@@ -33,7 +33,8 @@ const hhmm = (t?: string) => (t ? new Date(`1970-01-01T${t}`).toLocaleTimeString
 
 /** Astryx AppShell: top bar for identity and account, side nav for sections (a drawer on a phone). */
 export function Shell({ email, role, children }: { email: string; role: Role; children: ReactNode }) {
-  const path = usePathname();
+  // The static build serves /support/ (trailingSlash); compare without the slash so the current section is selected.
+  const path = usePathname().replace(/(.)\/$/, '$1');
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const nav = useNavStatus().data;

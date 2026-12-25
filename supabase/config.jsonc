@@ -458,6 +458,7 @@
 
   // These two authenticate themselves (webhook signature / shared secret), so the gateway must not demand a JWT.
   "functions": {
+    "payment-sweep": { "verify_jwt": false },
     "razorpay-webhook": { "verify_jwt": false },
     "refund-sweep": { "verify_jwt": false },
     "send-push": { "verify_jwt": false },

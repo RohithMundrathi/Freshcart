@@ -75,10 +75,11 @@ export const handler = handle({
     const staffOnIt = thread.status === 'waiting' || !!thread.assigned_to;
     let bot = null;
     let handoff = staffOnIt;
-    if (!staffOnIt) {
-      const intent = classify(body.message);
+    const intent = classify(body.message);
+    // While staff have the thread the bot stays quiet, except to tell someone asking for a fast reply that they're queued.
+    if (!staffOnIt || intent === 'urgent') {
       const r = reply(intent, await loadFacts(admin, user.id, intent, ref));
-      handoff = r.handoff;
+      handoff = staffOnIt || r.handoff;
       const res = await save({ sender: 'bot', body: r.body, actions: r.actions.length ? r.actions : null });
       if (res.error) throw new Error(res.error.message);
       bot = res.data;

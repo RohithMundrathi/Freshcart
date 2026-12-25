@@ -91,7 +91,7 @@ export function LoginForm({ next, linkError }: { next: string; linkError?: boole
     const { error: e } = await createClient().auth.signInWithOtp({
       email: getValues('email').trim(),
       // Staff accounts are created by an admin: a sign-in link must never create one.
-      options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
+      options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/auth/callback/?next=${encodeURIComponent(next)}` },
     });
     setBusy(false);
     if (e?.status === 429) return setError('Too many requests. Wait a minute and try again.');

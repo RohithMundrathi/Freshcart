@@ -1,0 +1,41 @@
+'use client';
+import { Center } from '@astryxdesign/core/Center';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState, type ReactNode } from 'react';
+import { roleFromClaims, type Role } from '@/lib/rbac';
+import { createClient } from '@/lib/supabase/browser';
+import { RoleProvider } from './RoleProvider';
+import { Shell } from './Shell';
+
+/**
+ * The static build has no server to check sessions, so the admin screens check in the browser: a verified JWT, a staff
+ * role, and aal2 (two-step done), with the same redirects the middleware used to make. This only decides which screen
+ * shows; every read and write is still checked by Postgres RLS and the Edge Functions against the staff member's token.
+ */
+export function StaffGate({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [staff, setStaff] = useState<{ role: Role; email: string } | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const check = async () => {
+      const { data } = await supabase.auth.getClaims();
+      const claims = data?.claims as Record<string, any> | undefined;
+      const toLogin = () => router.replace(`/login/?next=${encodeURIComponent(pathname)}`);
+      if (!claims) return toLogin();
+      const role = roleFromClaims(claims);
+      if (!role) return router.replace('/staff-only/');
+      if (claims.aal !== 'aal2') return toLogin();
+      setStaff({ role, email: (claims.email as string | undefined) ?? 'Staff' });
+    };
+    check();
+    // Signed out in another tab, or the session ended: back to the login page.
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') router.replace('/login/'); });
+    return () => sub.subscription.unsubscribe();
+  }, [router, pathname]);
+
+  if (!staff) return <Center height="100dvh"><Spinner label="Checking your access" /></Center>;
+  return <RoleProvider role={staff.role}><Shell email={staff.email} role={staff.role}>{children}</Shell></RoleProvider>;
+}

@@ -1,18 +1,29 @@
 // Support smart replies: keyword intents answered only from the facts the handler loaded. Never invents data.
 
-export type Intent = 'human' | 'issue' | 'refund' | 'cancel' | 'wallet' | 'coupon' | 'where' | 'unknown';
+export type Intent = 'human' | 'issue' | 'refund' | 'cancel' | 'wallet' | 'coupon' | 'where' | 'urgent' | 'greeting' | 'thanks' | 'unknown';
 
 /** First match wins, so "talk to a person about a refund" hands off and "damaged, I want my money" goes to a person. */
 const RULES: [Intent, RegExp][] = [
   ['human', /\b(person|human|agent|someone|executive|call me|talk to|speak to)\b/],
-  ['issue', /\b(missing|damaged|broken|rotten|spoilt|spoiled|stale|quality|not fresh|wrong item|leak)/],
+  // Anything wrong with what arrived: a person reviews it (with photos), the bot never decides.
+  ['issue', /\b(missing|not received|didn'?t (get|receive)|short|less quantity|damaged|damage|broken|crushed|squashed|torn|leak|rotten|spoil|stale|foul|smell|stink|faded|fade|discolou?r|wilted|mou?ld|fungus|expired|insect|worm|quality|not fresh|wrong item|bad (item|product|quality|tomato|onion|potato|fruit|vegetable))/],
   ['refund', /\b(refund|money|charged|deducted|payment)/],
   ['cancel', /\bcancel/],
   ['wallet', /\b(wallet|balance|credit)/],
   ['coupon', /\b(coupon|promo|offer|discount|code)/],
-  ['where', /\b(where|track|late|deliver|arriv|status|eta|when)/],
+  ['where', /\b(where|track|late|delay|deliver|arriv|status|eta|when|how long|reach|come)/],
+  // Checked after the questions above: "when will it come, reply fast" is a delivery question.
+  ['urgent', /\b(fast|faster|quick|quickly|urgent|urgently|asap|hurry|immediately|no reply|no response|still waiting|waiting for (a )?reply|respond)\b/],
 ];
-export const classify = (text: string): Intent => RULES.find(([, re]) => re.test(text.toLowerCase()))?.[0] ?? 'unknown';
+// Only a message that is nothing but a greeting or a thank-you: "hi, my order is late" is still a delivery question.
+const GREETING = /^(hi+|hello+|hey+|hiya|namaste|good (morning|afternoon|evening))\b[\s!.,?]*$/;
+const THANKS = /^(thanks|thank you|thank u|thx|ty|ok|okay|great|cool|got it)\b[\s!.,]*$/;
+export const classify = (text: string): Intent => {
+  const t = text.toLowerCase().replace(/[’‘]/g, "'").trim(); // phone keyboards type ’ in didn’t
+  if (GREETING.test(t)) return 'greeting';
+  if (THANKS.test(t)) return 'thanks';
+  return RULES.find(([, re]) => re.test(t))?.[0] ?? 'unknown';
+};
 
 /** An order id typed in the message ("FK-20521"). */
 export const orderRef = (text: string) => text.match(/\bFK-?\s?(\d{3,})\b/i)?.[1];
@@ -56,14 +67,21 @@ const human: Action = { kind: 'human' };
 const track = (o: OrderFacts): Action => ({ kind: 'track', order: o.public_id });
 
 export const HANDOFF = 'A FreshKart team member will reply here. We’ll notify you.';
+export const BUSY = 'Our support team is receiving a lot of messages right now. You’re in the queue, and a team member will reply here as soon as they can. Thanks for your patience.';
+export const CAN_HELP = 'I can tell you where your order is, check a refund, help you cancel, or show your wallet balance and coupons.';
 
 export function reply(intent: Intent, f: Facts): Reply {
   const ok = (body: string, actions: Action[] = []): Reply => ({ body, actions, handoff: false });
   switch (intent) {
     case 'human':
       return { body: HANDOFF, actions: [], handoff: true };
-    case 'issue':
-      return { body: `Sorry about that. Tell me which order and which item, and a photo if you can. ${HANDOFF}`, actions: [], handoff: true };
+    case 'issue': {
+      const which = f.ref ? ` for ${f.ref.public_id}` : '';
+      return {
+        body: `Sorry about that. Please send photos of the affected items${which} and tell us which items and how many. Our support team will review them and reply here.`,
+        actions: [], handoff: true,
+      };
+    }
     case 'where': {
       const o = f.ref && ACTIVE.includes(f.ref.status) ? f.ref : f.active;
       if (!o) {
@@ -99,7 +117,14 @@ export function reply(intent: Intent, f: Facts): Reply {
     case 'coupon':
       if (!f.coupons.length) return ok('There are no coupons running right now.');
       return ok(`Coupons you can use now: ${f.coupons.map((c) => `${c.code} (${c.title})`).join(', ')}. Apply one in your cart.`);
+    case 'urgent':
+      return ok(BUSY);
+    case 'greeting':
+      return ok(`Hi! ${CAN_HELP} What do you need?`);
+    case 'thanks':
+      return ok('You’re welcome! Anything else I can help with?');
     default:
-      return { body: `I’ve passed this to our team. ${HANDOFF}`, actions: [], handoff: true };
+      // Not understood is not a reason to queue for staff (that also silences the bot): ask, and offer a person.
+      return ok(`Sorry, I didn’t quite get that. ${CAN_HELP} Or tap below to talk to a person.`, [human]);
   }
 }

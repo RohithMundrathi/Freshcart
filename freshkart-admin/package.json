@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:hostinger": "next build && rm -f freshkart-admin-hostinger.zip && cd out && zip -qr ../freshkart-admin-hostinger.zip .",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "gen:types": "supabase gen types typescript --project-id dnokmbhbrozqxizszxdc > src/types/database.types.ts"

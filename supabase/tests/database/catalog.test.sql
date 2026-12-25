@@ -15,7 +15,8 @@ select is((select max(total_count) from public.search_products(in_stock => true)
 select is((select max(total_count) from public.search_products(max_price_paise => 3000)), 4::bigint, 'search: max price (Potato, Spinach, Lemon, Coriander at or under Rs 30)');
 select is((select product ->> 'id' from public.search_products(sort => 'price-asc') limit 1), 'coriander', 'sort price-asc');
 select is((select product ->> 'id' from public.search_products(sort => 'price-desc') limit 1), 'apple', 'sort price-desc');
-select is((select product ->> 'id' from public.search_products(sort => 'discount') limit 1), 'broccoli', 'sort discount (ties by popularity)');
+-- Coriander, broccoli and lemon are all 25% off; coriander is the most popular of them (84 vs 80 vs 76 in the seed).
+select is((select product ->> 'id' from public.search_products(sort => 'discount') limit 1), 'coriander', 'sort discount (ties by popularity)');
 select is((select count(*) from public.search_products(page => 2, page_size => 5)), 5::bigint, 'paging returns page_size rows');
 select is((select max(total_count) from public.search_products(page => 2, page_size => 5)), 15::bigint, 'total_count ignores paging');
 
