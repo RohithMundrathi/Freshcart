@@ -1,9 +1,6 @@
 import type { ReactNode } from 'react';
-import { requireStaff } from '@/lib/auth';
-import { RoleProvider } from '@/ui/admin/RoleProvider';
-import { Shell } from '@/ui/admin/Shell';
+import { StaffGate } from '@/ui/admin/StaffGate';
 
-export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const { role, email } = await requireStaff();
-  return <RoleProvider role={role}><Shell email={email} role={role}>{children}</Shell></RoleProvider>;
+export default function AdminLayout({ children }: { children: ReactNode }) {
+  return <StaffGate>{children}</StaffGate>;
 }

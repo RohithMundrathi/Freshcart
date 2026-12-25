@@ -6,13 +6,12 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { ProduceArt } from '@/ui/admin/ProduceArt';
-import { safeNext } from '@/lib/redirect';
-import { LoginForm } from './LoginForm';
+import { Suspense } from 'react';
+import { LoginParams } from './LoginParams';
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
-  const { error, next } = await searchParams;
+export default function LoginPage() {
   return (
-    <VStack as="main" height="100%" isScrollable>
+    <VStack as="main" height="100dvh" isScrollable>
       <Grid columns={{ minWidth: 360, max: 2 }} minHeight="100%">
         <Card variant="green" padding={6}>
           <VStack gap={4} height="100%" justify="between">
@@ -34,7 +33,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </VStack>
         </Card>
         <Center paddingInline={3} paddingBlock={6}>
-          <LoginForm next={safeNext(next)} linkError={error === 'link'} />
+          <Suspense><LoginParams /></Suspense>
         </Center>
       </Grid>
     </VStack>

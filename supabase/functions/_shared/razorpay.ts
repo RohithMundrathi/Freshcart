@@ -65,7 +65,19 @@ export const razorpayKeyId = () => env('RAZORPAY_KEY_ID');
 export const createRazorpayOrder = (fetchFn: typeof fetch, amountPaise: number, receipt: string, notes: Record<string, string> = {}) =>
   call<{ id: string }>(fetchFn, '/orders', { amount: amountPaise, currency: 'INR', receipt, notes });
 
-export type RazorpayRefund = { id: string; amount: number; status: string; receipt?: string | null; notes?: unknown };
+export type RazorpayPayment = { id: string; status: string; amount: number; method?: string };
+
+/** Every payment attempt on a Razorpay order (any status). */
+export const orderPayments = async (fetchFn: typeof fetch, rzpOrderId: string) =>
+  (await call<{ items?: RazorpayPayment[] }>(fetchFn, `/orders/${rzpOrderId}/payments`)).items ?? [];
+
+/** One payment, for the instrument the customer actually used (they can switch method inside Razorpay). */
+export const getPayment = (fetchFn: typeof fetch, paymentId: string) => call<{ method?: string }>(fetchFn, `/payments/${paymentId}`);
+
+/** How orders.payment_method stores a Razorpay method: its 'wallet' (Paytm etc.) is 'mobile_wallet', since 'wallet' means the FreshKart wallet paid it all. */
+export const storedMethod = (method: string) => (method === 'wallet' ? 'mobile_wallet' : method);
+
+export type RazorpayRefund ={ id: string; amount: number; status: string; receipt?: string | null; notes?: unknown };
 
 /** Refunds already made on a payment (any status). */
 export const listRefunds = async (fetchFn: typeof fetch, paymentId: string) =>

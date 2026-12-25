@@ -25,6 +25,12 @@ Deno.test('webhook ignores events it does not handle', async () => {
   assertEquals([res.status, (await res.json()).ignored], [200, 'order.paid']);
 });
 
+Deno.test('an unhandled event gets a 200 even when its payload has a shape we do not expect', async () => {
+  // A 400 would be retried for 24 hours and then Razorpay switches the webhook off.
+  const res = await handler(await hook({ event: 'payment.dispute.created', payload: { payment: { entity: { id: 7 } } } }), testDeps(fakeDb().db));
+  assertEquals([res.status, (await res.json()).ignored], [200, 'payment.dispute.created']);
+});
+
 Deno.test('payment.captured marks the order paid', async () => {
   const { db, rpcCalls } = fakeDb({ orders: [order()] }, { mark_order_paid: () => 'paid' });
   const res = await handler(await hook(captured()), testDeps(db));
@@ -64,6 +70,18 @@ Deno.test('payment.captured for an already-cancelled order is refunded', async (
   await handler(await hook(captured()), testDeps(db, { fetch }));
   assertEquals(requests[0].url, 'https://api.razorpay.com/v1/payments/pay_1/refund');
   assertEquals([t.orders[0].payment_status, (t.orders[0] as Record<string, unknown>).razorpay_refund_id], ['refund_pending', 'rfnd_1']);
+});
+
+Deno.test('a repeated or late payment.captured never refunds twice or reopens a finished refund', async () => {
+  for (const payment_status of ['refund_pending', 'refunded']) {
+    const { fetch, requests } = fakeFetch({ id: 'rfnd_2' });
+    const t: { orders: Record<string, unknown>[] } = { orders: [order({ status: 'cancelled', payment_status, razorpay_refund_id: 'rfnd_1' })] };
+    const { db } = fakeDb(t, { mark_order_paid: () => 'cancelled' });
+    const res = await handler(await hook(captured()), testDeps(db, { fetch }));
+    assertEquals([res.status, (await res.json()).ignored], [200, 'already_refunding']);
+    assertEquals(requests.length, 0);
+    assertEquals([t.orders[0].payment_status, t.orders[0].razorpay_refund_id], [payment_status, 'rfnd_1']);
+  }
 });
 
 Deno.test('payment.failed leaves a pending order open so the customer can retry the payment', async () => {

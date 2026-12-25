@@ -1,5 +1,8 @@
 node_modules
 .next
+# Static export for Hostinger (npm run build:hostinger)
+/out
+freshkart-admin-hostinger.zip
 .env*.local
 .env
 next-env.d.ts

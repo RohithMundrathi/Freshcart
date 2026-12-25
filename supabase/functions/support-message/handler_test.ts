@@ -25,8 +25,20 @@ const botSays = async (message: string, t = tables(), extra: Record<string, unkn
 };
 
 Deno.test('classify maps the common questions', () => {
-  assertEquals(['Where is my order?', 'refund please', 'cancel it', 'wallet balance', 'any coupon?', 'Talk to a person', 'two items missing', 'hello'].map(classify),
-    ['where', 'refund', 'cancel', 'wallet', 'coupon', 'human', 'issue', 'unknown']);
+  assertEquals(['Where is my order?', 'refund please', 'cancel it', 'wallet balance', 'any coupon?', 'Talk to a person', 'two items missing', 'hello', 'Hi!', 'thanks', 'hi, where is my order', 'qwerty'].map(classify),
+    ['where', 'refund', 'cancel', 'wallet', 'coupon', 'human', 'issue', 'greeting', 'greeting', 'thanks', 'where', 'unknown']);
+});
+
+Deno.test('classify: problems with what arrived, delivery-time questions and asking for a fast reply', () => {
+  const issues = ['I received damaged products', 'two items missing', 'the tomatoes smell foul', 'the spinach is faded', 'onions are rotten',
+    'didn’t get the milk', 'got the wrong item', 'packet was leaking', 'bananas have mould', 'bad quality vegetables'];
+  assertEquals(issues.map(classify), issues.map(() => 'issue'));
+  const when = ['when will my order arrive', 'how long will delivery take', 'my order is late', 'delivery is delayed', 'when will it reach'];
+  assertEquals(when.map(classify), when.map(() => 'where'));
+  const urgent = ['please reply fast', 'urgent!!', 'need a quick response', 'still waiting for a reply', 'respond asap'];
+  assertEquals(urgent.map(classify), urgent.map(() => 'urgent'));
+  // A delivery question asked impatiently is still answered as a delivery question; a problem still goes to a person.
+  assertEquals(['when will it come, reply fast', 'items missing, respond fast'].map(classify), ['where', 'issue']);
 });
 
 Deno.test('needs a token and a message', async () => {
@@ -83,15 +95,48 @@ Deno.test('wallet sums only the caller’s ledger', async () => {
   assertEquals((await botSays('what is my wallet balance')).body, 'Your FreshKart wallet balance is ₹55.');
 });
 
-Deno.test('missing items, a person, or anything unknown hands off and then the bot stays quiet', async () => {
-  for (const msg of ['an item was missing', 'Talk to a person', 'hello?']) {
+Deno.test('a greeting, thanks or something unclear gets an answer and never queues for staff', async () => {
+  for (const msg of ['Hi', 'hello?', 'thanks', 'qwerty']) {
     const t = tables();
     const r = await send({ message: msg }, t);
-    assertEquals([r.out.status, t.support_threads[0].status], ['waiting', 'waiting']);
-    assertStringIncludes(r.out.messages[1].body, 'A FreshKart team member will reply here');
+    assertEquals([r.out.status, t.support_threads[0].status], ['open', 'open'], msg);
+    const next = await send({ message: 'what is my wallet balance' }, t);
+    assertEquals(next.out.messages[1].body, 'Your FreshKart wallet balance is ₹55.', 'the bot keeps answering');
+  }
+  const unclear = await botSays('qwerty');
+  assertEquals(unclear.actions, [{ kind: 'human' }]);
+});
+
+Deno.test('damaged, missing, foul or faded items: asks for photos and hands off to a person, then the bot stays quiet', async () => {
+  for (const msg of ['an item was missing', 'I received damaged products', 'the tomatoes smell foul', 'the coriander is faded']) {
+    const t = tables();
+    const r = await send({ message: msg }, t);
+    assertEquals([r.out.status, t.support_threads[0].status], ['waiting', 'waiting'], msg);
+    assertStringIncludes(r.out.messages[1].body, 'Please send photos of the affected items');
+    assertStringIncludes(r.out.messages[1].body, 'Our support team will review them');
     const next = await send({ message: 'where is my order' }, t);
     assertEquals(next.out.messages.length, 1);
   }
+  assertStringIncludes((await botSays('items missing', tables(), { order_id: ORDER_ID })).body, 'affected items for FK-20521');
+});
+
+Deno.test('asking for a person hands off', async () => {
+  const t = tables();
+  const r = await send({ message: 'Talk to a person' }, t);
+  assertEquals(t.support_threads[0].status, 'waiting');
+  assertStringIncludes(r.out.messages[1].body, 'A FreshKart team member will reply here');
+});
+
+Deno.test('asking for a fast reply: told the team is busy, even while waiting for staff, and stays in the queue', async () => {
+  const fresh = await botSays('please reply fast');
+  assertStringIncludes(fresh.body, 'receiving a lot of messages right now');
+
+  const t = tables();
+  await send({ message: 'I received damaged products' }, t);
+  const r = await send({ message: 'hello?? reply fast' }, t);
+  assertEquals(r.out.messages.length, 2);
+  assertStringIncludes(r.out.messages[1].body, 'receiving a lot of messages right now');
+  assertEquals([r.out.status, t.support_threads[0].status], ['waiting', 'waiting']);
 });
 
 Deno.test('rate limit: the 21st message in a minute is refused', async () => {

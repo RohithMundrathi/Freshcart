@@ -7,7 +7,7 @@ import { SignOutButton } from './SignOutButton';
 
 export default function StaffOnly() {
   return (
-    <VStack as="main" height="100%" isScrollable>
+    <VStack as="main" height="100dvh" isScrollable>
       <Center height="100%" padding={2}>
         <Card width="100%" maxWidth={384} padding={3} elevation="med">
           <VStack gap={3} hAlign="center">

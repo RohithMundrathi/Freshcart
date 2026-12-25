@@ -1,15 +1,16 @@
 'use client';
 import { Theme } from '@astryxdesign/core/theme';
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { defaultThemeSlug, themes } from '@/astryx-themes';
 
 type Mode = 'light' | 'dark';
 const Ctx = createContext<{ theme: Mode; toggle: () => void }>({ theme: 'light', toggle: () => {} });
 export const useTheme = () => useContext(Ctx);
 
-/** The FreshKart Astryx theme, in the mode kept in the `fk-theme` cookie (read on the server so the first paint is right). */
-export function ThemeRoot({ initial, children }: { initial: Mode; children: ReactNode }) {
-  const [theme, setTheme] = useState<Mode>(initial);
+/** The FreshKart Astryx theme, in the mode kept in the `fk-theme` cookie (the static build reads it in the browser). */
+export function ThemeRoot({ children }: { children: ReactNode }) {
+  const [theme, setTheme] = useState<Mode>('light');
+  useEffect(() => { if (/(?:^|;\s*)fk-theme=dark/.test(document.cookie)) setTheme('dark'); }, []);
   const toggle = useCallback(() => {
     const next = theme === 'light' ? 'dark' : 'light';
     document.cookie = `fk-theme=${next}; path=/; max-age=31536000; samesite=lax`;

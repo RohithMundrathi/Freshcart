@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { api, productCache } from '../api/client';
 import { CART } from '../data/cart';
 import { supabase } from '../api/supabase';
@@ -9,6 +10,10 @@ import { useQuoteStore } from '../state/quote';
 import { useUIStore } from '../state/ui';
 
 const DEBOUNCE_MS = 300;
+/** Back from the background after this long, the cart is re-priced: prices, stock and availability may have changed meanwhile. */
+const STALE_MS = 2 * 60_000;
+/** When the current quote was priced (ms); 0 until the first one. */
+let pricedAt = 0;
 
 /** Fetches the server quote for `key` unless that is already loaded or loading. Shared by every screen that shows the bill. */
 async function ensure(key: string, items: Record<string, number>, code: string | null) {
@@ -27,6 +32,7 @@ async function ensure(key: string, items: Record<string, number>, code: string |
     }
     if (useQuoteStore.getState().key !== key) return;
     useQuoteStore.getState().set({ status: 'ready', quote, notices: syncPrices(quote) });
+    pricedAt = Date.now();
     // The server decides rain and closed, so the whole app follows it.
     useUIStore.getState().setService(quote.service_mode);
   } catch (e) {
@@ -100,6 +106,13 @@ export function useQuote() {
     const t = setTimeout(() => { if (empty) clearServerCart(); else ensure(key, cart.items, code); }, DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [live, user.loggedIn, empty, key, doneKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A cart left open in the background shows what it cost then: re-price it when the app comes back.
+  useEffect(() => {
+    if (!live) return;
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && pricedAt && Date.now() - pricedAt > STALE_MS) refreshQuote(); });
+    return () => sub.remove();
+  }, [live]);
 
   // Rain or closed switched since this quote was priced: its fees are stale.
   useEffect(() => {

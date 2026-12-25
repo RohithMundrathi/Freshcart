@@ -14,6 +14,9 @@ const schema = z.object({
   coupon_code: z.string().trim().max(32, 'That coupon code is too long.').nullish(),
   // Only a yes/no: the amount is decided by place_order (min of balance and total), never by the app.
   use_wallet: z.boolean({ invalid_type_error: 'Choose whether to use your wallet.' }).optional(),
+  // The total the customer was shown. Never used as the amount: only compared, so nobody pays a price they didn't see.
+  // Optional so app versions that don't send it keep working.
+  expected_total_paise: z.number().int().nonnegative().optional(),
 });
 
 const SLOT_MESSAGE = {
@@ -105,6 +108,10 @@ export const handler = handle({
     requireNonEmpty(cart);
     if (quote.warnings[0]) throw new HttpError(409, 'CART_UNAVAILABLE', quote.warnings[0].message);
     if (quote.coupon_error) throw new HttpError(400, quote.coupon_error.code, quote.coupon_error.message);
+    // A cart left open (or in the background) shows old prices or fees: charge only what the customer saw.
+    if (body.expected_total_paise !== undefined && body.expected_total_paise !== quote.total_paise) {
+      throw new HttpError(409, 'PRICE_CHANGED', 'Prices changed since you opened your cart. Check the new total and try again.');
+    }
 
     const placed = unwrap<{ order_id: string; public_id: string; total_paise: number; wallet_paise?: number; payment_method: string; payment_status?: string; razorpay_order_id: string | null; existing: boolean }>(
       await admin.rpc('place_order', {

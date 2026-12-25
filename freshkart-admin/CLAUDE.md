@@ -1,7 +1,7 @@
 # FreshKart Admin
 
 Web admin for the FreshKart delivery app. Next.js 15 (App Router), TypeScript, Astryx design system, `@supabase/ssr`, TanStack
-Query + Table, React Hook Form + Zod. Deploys to Vercel. It talks to the same Supabase project as the mobile app
+Query + Table, React Hook Form + Zod. Ships as a static site (`output: 'export'`) to Hostinger web hosting (Apache, no Node server). It talks to the same Supabase project as the mobile app
 (`dnokmbhbrozqxizszxdc`); the backend (migrations, Edge Functions, RLS) lives in the mobile repo, not here.
 
 ## Rules
@@ -28,9 +28,12 @@ Query + Table, React Hook Form + Zod. Deploys to Vercel. It talks to the same Su
 5. **Staff only, by role, behind two-step sign-in.** The role is the `app_role` claim in the verified JWT
    (`super_admin | operations | inventory | support | finance`); `roleFromClaims` in `src/lib/rbac.ts` reads it, and
    `PERMISSIONS` there mirrors the Team & roles table. Nobody gets past `/login` below `aal2` (authenticator code).
-   Enforce on the server every time: `src/middleware.ts`, `requireStaff()` in layouts and pages, and `canOpen()` per
-   section. Hide controls with `useCan(permission)`, but hidden UI is never the guard: RLS and the Edge Functions
-   must re-check. Customers and riders land on `/staff-only`. `?next=` goes through `safeNext` only.
+   The static build has no server, so `StaffGate` (`src/ui/admin/StaffGate.tsx`, in the `(admin)` layout) checks the
+   session in the browser and redirects, and `SectionView` checks `canOpen()` per section. That only decides which
+   screen shows: the real guard is RLS and the Edge Functions, which check the staff member's token on every read and
+   write, so every new table or function must check the role itself. Hide controls with `useCan(permission)`.
+   Never add middleware, route handlers, server actions, `cookies()`/`headers()` or request-time `searchParams`: they
+   don't exist in a static export (read query strings with `useSearchParams` inside `<Suspense>`). Customers and riders land on `/staff-only`. `?next=` goes through `safeNext` only.
    (Until the backend's access-token hook issues `app_role`, legacy `app_metadata.role = 'admin'` counts as
    `super_admin`; remove that fallback in `roleFromClaims` afterwards.)
 6. **Types come from the database.** `npm run gen:types` writes `src/types/database.types.ts`; never edit it.
@@ -48,18 +51,22 @@ Query + Table, React Hook Form + Zod. Deploys to Vercel. It talks to the same Su
   network or server failures show a toast (`useToast()` from `@/ui/admin/Providers`, Astryx toasts).
 - Money is integer paise in the database. Show it with `inr()` from `src/lib/format.ts` (whole rupees, `₹1,240`).
 - Copy: sentence case, buttons are verbs, errors say what to do next, no emoji.
-- The app is wrapped once in the Astryx `<Theme>` by `ThemeRoot` (light/dark kept in the `fk-theme` cookie, read on the
-  server for the first paint). `Shell` is the one `AppShell`; pages render inside it and never add their own `<main>`.
+- The app is wrapped once in the Astryx `<Theme>` by `ThemeRoot` (light/dark kept in the `fk-theme` cookie, read in the
+  browser on load). `Shell` is the one `AppShell`; pages render inside it and never add their own `<main>`.
 
 ## Commands
 
-- `npm run dev` dev server, `npm run build` production build, `npm run typecheck`
-- `npx astryx doctor --built .next` after `npm run build`; don't ship if it fails
+- `npm run dev` dev server, `npm run build` static build into `out/`, `npm run typecheck`
+- `npm run build:hostinger` builds and zips `out/` as `freshkart-admin-hostinger.zip` (upload and extract it into `public_html`)
+- `npx astryx doctor --built out` after building; don't ship if it fails
 - `npm run gen:types` regenerate Supabase types (needs `supabase login`)
 
 ## Environment
 
-`.env.local` (copy `.env.example`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Set the same two in Vercel.
+`.env.local` (copy `.env.example`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`. They are built into the
+JavaScript at build time, so set them before building. Supabase Auth -> URL Configuration must list the site's
+`https://<admin domain>/auth/callback/` as a redirect URL (magic-link sign-in). `public/.htaccess` (HTTPS, 404 page,
+caching) is copied into the build.
 Admins sign in with email and password; create one in the Supabase dashboard and set `app_metadata.role` to `admin`
 (server-side only, never from the client).
 

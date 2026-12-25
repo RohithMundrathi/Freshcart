@@ -2,28 +2,30 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
+import { Badge } from '@astryxdesign/core/Badge';
 import { Card } from '@astryxdesign/core/Card';
+import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
+import { ScrollableArea } from '@astryxdesign/core/ScrollableArea';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { StackItem } from '@astryxdesign/core/Stack';
-import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { VStack } from '@astryxdesign/core/VStack';
 import { ExclamationTriangleIcon, PaperAirplaneIcon } from '@heroicons/react/20/solid';
 import { inr, when } from '@/lib/format';
 import { useRealtimeInvalidate } from '@/lib/realtime';
+import { FilterBar } from '@/ui/admin/FilterBar';
 import { PageHeader } from '@/ui/admin/PageHeader';
 import { useToast } from '@/ui/admin/Providers';
 import { useCan } from '@/ui/admin/RoleProvider';
-import { Link } from '@astryxdesign/core/Link';
 import { StatusBadge, type Tone } from '@/ui/admin/StatusBadge';
 import { useSupportAction } from '../mutations';
 import { useSupportConversation, useSupportThreads, type SupportThread, type ThreadStatus } from '../queries';
@@ -40,7 +42,13 @@ const NO_PAYMENT = 'No payment was taken';
 const PAYMENT: Record<string, string> = { refund_pending: 'Refund in progress', refunded: 'Refunded', paid: 'Paid', cod_due: 'Cash on delivery', failed: 'Payment failed', pending: 'Payment pending' };
 /** A cancelled cash order stays 'cod_due' in the database, but nothing is due: the cash was never collected. */
 const payLabel = (status: string, pay: string) => (status === 'cancelled' && pay === 'cod_due' ? NO_PAYMENT : PAYMENT[pay] ?? pay);
-const HEADS = ['Customer', 'Order', 'Last message', 'Status'];
+// Common answers staff send many times a day; they fill the reply box, staff can edit before sending.
+const QUICK_REPLIES: { label: string; text: string }[] = [
+  { label: 'Ask for photos', text: 'Sorry about that. Please share clear photos of the affected items so we can check and sort it out quickly.' },
+  { label: 'Refund under review', text: 'Thanks for the details. Our team is reviewing your refund request and will update you here shortly.' },
+  { label: 'Checking now', text: 'Thanks for waiting. I’m checking this for you right now and will reply in a few minutes.' },
+  { label: 'Delivery update', text: 'Your order is on its way. You can follow the rider live from Track order in the app.' },
+];
 const DASH = '–';
 
 /** "12 min" or "3 h" since the last customer activity, only while the thread waits for a person. */
@@ -55,68 +63,86 @@ export function SupportView() {
   useRealtimeInvalidate('support_messages', [['support']]);
   useRealtimeInvalidate('support_threads', [['support']]);
   const [filter, setFilter] = useState<ThreadStatus | 'all'>('waiting');
+  const [search, setSearch] = useState('');
   const [selId, setSelId] = useState<string | null>(null);
   const q = useSupportThreads(filter);
-  const rows = q.data ?? [];
   // The open conversation is read from the unfiltered list (same cache when the filter is All), so it stays open and its
   // status stays current after a reply moves it out of the filter (e.g. Waiting → Open).
   const all = useSupportThreads('all');
-  const sel = selId ? rows.find((t) => t.id === selId) ?? all.data?.find((t) => t.id === selId) ?? null : null;
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: all.data?.length ?? 0 };
+    for (const t of all.data ?? []) c[t.status] = (c[t.status] ?? 0) + 1;
+    return c;
+  }, [all.data]);
+
+  // Waiting: whoever has waited longest first. Otherwise newest first. Search by name, phone or order.
+  const term = search.trim().toLowerCase();
+  const list = useMemo(() => {
+    const hit = (q.data ?? []).filter((t) => !term || who(t).toLowerCase().includes(term) || (t.customer?.phone ?? '').includes(term)
+      || (t.orders?.public_id ?? '').toLowerCase().includes(term));
+    const at = (t: SupportThread) => new Date(t.last_message_at).getTime();
+    return hit.sort((a, b) => (filter === 'waiting' ? at(a) - at(b) : at(b) - at(a)));
+  }, [q.data, term, filter]);
+  const sel = selId ? list.find((t) => t.id === selId) ?? all.data?.find((t) => t.id === selId) ?? null : null;
+
+  // Always have a conversation open while there are any, so staff can work straight down the queue.
+  useEffect(() => { if (!selId && list.length) setSelId(list[0].id); }, [selId, list]);
+  // After closing one, open the next in the list.
+  const closeAndNext = (id: string) => {
+    const i = list.findIndex((t) => t.id === id);
+    const next = list.filter((t) => t.id !== id)[Math.max(0, i)] ?? null;
+    setSelId(next?.id ?? null);
+  };
 
   return (
     <VStack gap={2}>
       <PageHeader title="Support" subtitle="Customer chats. The bot answers order, refund and wallet questions; anything else waits here for a person." />
-      <SegmentedControl label="Filter by status" value={filter} onChange={(v) => setFilter(v as ThreadStatus | 'all')}>
-        {FILTERS.map((f) => <SegmentedControlItem key={f.id} value={f.id} label={f.label} />)}
-      </SegmentedControl>
       <HStack gap={2} wrap="wrap" vAlign="start">
-        <StackItem size="fill">
-          <Card padding={0}>
+        <Card padding={1.5} width={380}>
+          <VStack gap={1.5}>
+            <SegmentedControl label="Filter by status" size="sm" layout="fill" value={filter} onChange={(v) => { setFilter(v as ThreadStatus | 'all'); setSelId(null); }}>
+              {FILTERS.map((f) => <SegmentedControlItem key={f.id} value={f.id} label={`${f.label} ${counts[f.id] ?? 0}`} />)}
+            </SegmentedControl>
+            <FilterBar search={search} onSearch={setSearch} placeholder="Search name, phone or order" />
             {q.isPending ? (
-              <VStack gap={1.5} padding={2}>{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} height={16} index={i} />)}</VStack>
+              <VStack gap={1}>{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} height={56} index={i} />)}</VStack>
             ) : q.error ? (
               <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load conversations" description="Check your connection and try again." actions={<Button label="Try again" onClick={() => q.refetch()} />} />
-            ) : rows.length === 0 ? (
-              <EmptyState title="No conversations" description={filter === 'waiting' ? 'Nobody is waiting for a person right now.' : 'No conversations match this filter.'} />
+            ) : list.length === 0 ? (
+              <EmptyState title="No conversations" description={term ? 'Nothing matches this search.' : filter === 'waiting' ? 'Nobody is waiting for a person right now.' : 'No conversations match this filter.'} />
             ) : (
-              <Table hasHover>
-                <TableHeader><TableRow>{HEADS.map((h) => <TableHeaderCell key={h}>{h}</TableHeaderCell>)}</TableRow></TableHeader>
-                <TableBody>
-                  {rows.map((t) => {
+              <ScrollableArea axis="block" label="Conversations" height="65dvh">
+                <VStack as="ol" aria-label="Conversations" gap={1}>
+                  {list.map((t) => {
                     const [label, tone] = STATUS[t.status] ?? [t.status, 'neutral'];
+                    const active = t.id === sel?.id;
                     return (
-                      <TableRow key={t.id} aria-selected={t.id === selId}>
-                        <TableCell>
-                          <VStack gap={0}>
-                            {/* A Link wraps long names on a 360px screen; a Button would cut them off with an ellipsis. */}
-                            <Link onClick={() => setSelId(t.id)} aria-current={t.id === selId ? 'true' : undefined}>
-                              <Text weight={t.id === selId ? 'semibold' : undefined}>{who(t)}</Text>
-                            </Link>
-                            <Text type="supporting">{t.customer?.phone ?? DASH}</Text>
+                      <VStack as="li" key={t.id}>
+                        <ClickableCard label={`Conversation with ${who(t)}`} padding={1.5} variant={active ? 'green' : 'default'} elevation={active ? 'med' : 'none'} onClick={() => setSelId(t.id)}>
+                          <VStack gap={0.5}>
+                            <HStack gap={1} justify="between" vAlign="center">
+                              <Text weight="semibold" maxLines={1}>{who(t)}</Text>
+                              {t.unread_by_staff ? <Badge variant="warning" label={`${t.unread_by_staff} new`} /> : <Text type="supporting">{when(t.last_message_at)}</Text>}
+                            </HStack>
+                            <Text type="supporting" maxLines={1}>{t.last ? `${SENDER[t.last.sender] ?? t.last.sender}: ${t.last.body}` : DASH}</Text>
+                            <HStack gap={1} vAlign="center" wrap="wrap">
+                              <StatusBadge tone={tone}>{label}</StatusBadge>
+                              {t.status === 'waiting' && <Text type="supporting" hasTabularNumbers>{`waiting ${waitingFor(t)}`}</Text>}
+                              {t.orders?.public_id && <Text type="supporting">{t.orders.public_id}</Text>}
+                            </HStack>
                           </VStack>
-                        </TableCell>
-                        <TableCell>{t.orders?.public_id ?? DASH}</TableCell>
-                        <TableCell>
-                          <VStack gap={0}>
-                            <Text maxLines={1}>{t.last ? t.last.body : DASH}</Text>
-                            <Text type="supporting">{`${t.last ? SENDER[t.last.sender] ?? t.last.sender : ''} · ${when(t.last_message_at)}${t.unread_by_staff ? ` · ${t.unread_by_staff} new` : ''}`}</Text>
-                          </VStack>
-                        </TableCell>
-                        <TableCell>
-                          <VStack gap={0.5} hAlign="start">
-                            <StatusBadge tone={tone}>{label}</StatusBadge>
-                            {t.status === 'waiting' && <Text type="supporting" hasTabularNumbers>{`for ${waitingFor(t)}`}</Text>}
-                          </VStack>
-                        </TableCell>
-                      </TableRow>
+                        </ClickableCard>
+                      </VStack>
                     );
                   })}
-                </TableBody>
-              </Table>
+                </VStack>
+              </ScrollableArea>
             )}
-          </Card>
-        </StackItem>
-        {sel && <Conversation key={sel.id} thread={sel} onClose={() => setSelId(null)} />}
+          </VStack>
+        </Card>
+        {sel
+          ? <Conversation key={sel.id} thread={sel} onClose={() => closeAndNext(sel.id)} />
+          : <StackItem size="fill"><Card><EmptyState title="Pick a conversation" description="Choose a customer on the left to read and reply." /></Card></StackItem>}
       </HStack>
     </VStack>
   );
@@ -130,7 +156,7 @@ function Conversation({ thread, onClose }: { thread: SupportThread; onClose: () 
   const toast = useToast();
   const canReply = useCan('support');
   const closed = thread.status === 'closed';
-  const { control, handleSubmit, reset, formState: { errors } } = useForm<{ body: string }>({ resolver: zodResolver(replySchema), defaultValues: { body: '' } });
+  const { control, handleSubmit, reset, setValue, formState: { errors } } = useForm<{ body: string }>({ resolver: zodResolver(replySchema), defaultValues: { body: '' } });
   const send = handleSubmit(({ body }) => {
     if (act.isPending) return;
     act.mutate({ action: 'reply', thread_id: thread.id, body }, { onSuccess: () => reset(), onError: (e) => toast('error', e.message) });
@@ -157,6 +183,7 @@ function Conversation({ thread, onClose }: { thread: SupportThread; onClose: () 
             ) : c.error ? (
               <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load this conversation" description="Check your connection and try again." actions={<Button label="Try again" onClick={() => c.refetch()} />} />
             ) : (
+              <ScrollableArea axis="block" label="Messages" height="45dvh">
               <VStack as="ol" aria-label="Messages" gap={1}>
                 {c.data.messages.map((m) => (
                   <VStack as="li" key={m.id} hAlign={m.sender === 'user' ? 'start' : 'end'}>
@@ -169,6 +196,7 @@ function Conversation({ thread, onClose }: { thread: SupportThread; onClose: () 
                   </VStack>
                 ))}
               </VStack>
+              </ScrollableArea>
             )}
             <Divider />
             {closed ? (
@@ -176,6 +204,12 @@ function Conversation({ thread, onClose }: { thread: SupportThread; onClose: () 
             ) : (
               <form onSubmit={send} noValidate aria-label="Reply">
                 <VStack gap={1.5}>
+                  <HStack gap={1} wrap="wrap" aria-label="Quick replies">
+                    {QUICK_REPLIES.map((r) => (
+                      <Button key={r.label} variant="secondary" size="sm" label={r.label} isDisabled={!canReply}
+                        onClick={() => setValue('body', r.text, { shouldValidate: true })} />
+                    ))}
+                  </HStack>
                   <Controller name="body" control={control} render={({ field }) => (
                     <TextArea label="Reply" value={field.value} onChange={(v) => field.onChange(v)} onBlur={field.onBlur} rows={3} maxLength={2000}
                       placeholder="Write to the customer. They get a notification." isDisabled={!canReply} disabledMessage="Your role can’t reply to customers."

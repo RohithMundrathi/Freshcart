@@ -123,10 +123,12 @@ select throws_ok(
   $$insert into public.support_messages (thread_id, user_id, sender, body)
     values ('c0000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'agent', 'x')$$,
   '42501', 'new row violates row-level security policy for table "support_messages"', 'A: cannot post as agent');
-select lives_ok(
+-- Customers write only through the support-message Edge Function (20261223090000_support_chat.sql), so a bot reply
+-- can't be forged and the rate limit holds: even their own 'user' messages are refused when inserted directly.
+select throws_ok(
   $$insert into public.support_messages (thread_id, user_id, sender, body)
     values ('c0000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'user', 'hello')$$,
-  'A: can post as user');
+  '42501', 'new row violates row-level security policy for table "support_messages"', 'A: cannot post directly, even as user');
 
 -- ---------------------------------------------------------------- admin: app_metadata.role = admin
 reset role;

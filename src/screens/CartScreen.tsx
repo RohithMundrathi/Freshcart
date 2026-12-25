@@ -26,7 +26,7 @@ import { SwipeToDelete } from '../components/SwipeToDelete';
 import { Switch } from '../components/Switch';
 import { Tabs } from '../components/Tabs';
 import { Text } from '../components/Text';
-import { ApiError, PaymentCancelled, api } from '../api/client';
+import { ApiError, PaymentCancelled, api, methodLabel } from '../api/client';
 import { supabase } from '../api/supabase';
 import { CART } from '../data/cart';
 import { DELIVERY, LIVE_PAYMENT_METHODS, PAYMENT_METHODS, SERVICE } from '../data/catalog';
@@ -56,6 +56,8 @@ const STALE_QUOTE = ['CART_UNAVAILABLE', 'OUT_OF_STOCK', 'PRICE_CHANGED', 'PRODU
 const STALE_SLOTS = ['SLOT_UNAVAILABLE', 'SLOT_FULL', 'INSTANT_UNAVAILABLE'];
 
 /** One key per checkout attempt: a retry after a network failure reuses it, so the server never creates a second order. */
+/** How often checkout asks the server whether the Razorpay webhook has marked the order paid. */
+const PAY_POLL_MS = 2000;
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 type Confirm = null | 'all' | string;
@@ -196,10 +198,11 @@ export default function CartScreen() {
     cart.swap(from.id, to);
   };
 
-  const finish = (publicId: string, total: number, uuid?: string) => {
+  /** `method`: orders.payment_method once the server knows it; until then, the method picked here. */
+  const finish = (publicId: string, total: number, uuid?: string, method?: string | null) => {
     const order: Order = {
       id: publicId, uuid, placedAt: 'Just now', status: 0, items: t.lines.map((l) => ({ id: l.product.id, qty: l.qty })), total,
-      slot: `${dateObj.label} · ${slotObj?.label ?? ''}`, payment: PAYMENT_METHODS.find((m) => m.id === pay)?.label ?? '', addressId: user.addressId,
+      slot: `${dateObj.label} · ${slotObj?.label ?? ''}`, payment: method ? methodLabel(method) : PAYMENT_METHODS.find((m) => m.id === pay)?.label ?? '', addressId: user.addressId,
     };
     placed.current = true;
     orders.add(order); cart.clear();
@@ -214,16 +217,43 @@ export default function CartScreen() {
     if (!user.address) { toast.show({ type: 'warning', ...CHECKOUT.pickAddress }); return; }
     const r = await api.orders.placeLive({
       addressId: user.addressId, slotId: slotObj.id, slotDate, payment: pay, couponCode: cart.coupon?.code ?? null, useWallet: useWallet && balance > 0,
-      idempotencyKey: idemKey.current,
+      idempotencyKey: idemKey.current, expectedTotalPaise: Math.round(t.total * 100),
     });
+    // What the customer actually paid with inside Razorpay (they can switch from the method picked here); null until the server knows.
+    let paidWith = null as string | null;
     if (r.razorpay_order_id && r.key_id) {
+      const paidOnServer = async () => {
+        const s = await api.orders.paymentStatus(r.order_id).catch(() => null);
+        if (s?.status !== 'paid') return false;
+        paidWith = s.method;
+        return true;
+      };
+      // The Android SDK can report a UPI result late (tens of seconds) or as a failure even though Razorpay captured it.
+      // The webhook marks the order paid within seconds, so watch the server too and go with whichever answers first.
+      let watching = true;
+      const watchPaid = (async () => {
+        while (watching) {
+          await new Promise((res) => setTimeout(res, PAY_POLL_MS));
+          if (watching && (await paidOnServer())) return 'paid' as const;
+        }
+        return undefined;
+      })();
       let proof;
       try {
-        proof = await api.payments.checkout({
-          keyId: r.key_id, razorpayOrderId: r.razorpay_order_id, amountPaise: r.amount_paise, color: colors.brand,
-          name: user.profile.name, email: user.profile.email, contact: user.profile.phone,
-        });
+        const res = await Promise.race([
+          api.payments.checkout({
+            keyId: r.key_id, razorpayOrderId: r.razorpay_order_id, amountPaise: r.amount_paise, color: colors.brand,
+            name: user.profile.name, email: user.profile.email, contact: user.profile.phone,
+          }),
+          watchPaid,
+        ]);
+        watching = false;
+        if (!res || res === 'paid') { finish(r.public_id, r.total_paise / 100, r.order_id, paidWith); return; }
+        proof = res;
       } catch (e) {
+        watching = false;
+        // Never cancel an order the server already has the money for: that refunds a real payment.
+        if (await paidOnServer()) { finish(r.public_id, r.total_paise / 100, r.order_id, paidWith); return; }
         // Nothing was paid: release the stock and slot the order was holding, and start a fresh attempt next time.
         await api.orders.cancel(r.order_id, e instanceof PaymentCancelled ? 'Payment cancelled' : 'Payment failed').catch(() => undefined);
         idemKey.current = newKey();
@@ -235,7 +265,7 @@ export default function CartScreen() {
         return;
       }
       try {
-        await api.orders.verifyPayment(r.order_id, proof);
+        paidWith = (await api.orders.verifyPayment(r.order_id, proof)).payment_method ?? paidWith;
       } catch (e) {
         // The Razorpay webhook confirms the payment too, so a network hiccup here is not a failure. A bad signature is.
         if (e instanceof ApiError && e.code === 'BAD_SIGNATURE') {
@@ -252,9 +282,11 @@ export default function CartScreen() {
           return;
         }
       }
+      // The webhook usually lands before the SDK reports back, so the order already holds the method used in Razorpay.
+      if (!paidWith) await paidOnServer();
     }
     // The server id lets Track order cancel the real order straight away, before the orders list syncs.
-    finish(r.public_id, r.total_paise / 100, r.order_id);
+    finish(r.public_id, r.total_paise / 100, r.order_id, paidWith);
   };
 
   // No way back while the order is being placed (Android back key; the full-screen modal below also covers the tab bar).

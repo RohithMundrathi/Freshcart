@@ -68,6 +68,20 @@ Deno.test('place-order rejects an empty cart, sold-out items and a bad coupon', 
   assertEquals((await coupon.json()).code, 'COUPON_INVALID');
 });
 
+Deno.test('place-order refuses when the total changed since the customer saw it, and places nothing', async () => {
+  const { db, rpcCalls } = fakeDb(tables(), { place_order: () => placed() });
+  const res = await handler(post({ ...order, expected_total_paise: 9000 }), testDeps(db)); // saw ₹90, now ₹110
+  assertEquals([res.status, (await res.json()).code, rpcCalls.length], [409, 'PRICE_CHANGED', 0]);
+});
+
+Deno.test('place-order goes ahead when the total matches what the customer saw, or the app does not send it', async () => {
+  for (const extra of [{ expected_total_paise: 11000 }, {}]) {
+    const { db, rpcCalls } = fakeDb(tables(), { place_order: () => placed() });
+    const res = await handler(post({ ...order, ...extra }), testDeps(db));
+    assertEquals([res.status, rpcCalls.length, rpcCalls[0].args.p.quote.total_paise], [200, 1, 11000]);
+  }
+});
+
 Deno.test('place-order turns a stock race lost in the database into a friendly error', async () => {
   const { db } = fakeDb(tables(), { place_order: () => { throw new Error('OUT_OF_STOCK:tomato'); } });
   const res = await handler(post(order), testDeps(db));

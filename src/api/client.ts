@@ -79,11 +79,12 @@ function authError(e: AuthError | null, fallback: string): ApiError {
 }
 
 async function profileOf(u: User): Promise<UserProfile> {
-  const { data } = await supabase!.from('profiles').select('name').eq('user_id', u.id).maybeSingle();
+  const { data } = await supabase!.from('profiles').select('name, email').eq('user_id', u.id).maybeSingle();
   return {
     name: data?.name ?? u.user_metadata?.full_name ?? '',
     phone: u.phone ? `+${u.phone}` : '',
-    email: u.email ?? '',
+    // Phone-OTP accounts have no auth email; the one saved on the profile prefills Razorpay (wallets ask for it otherwise).
+    email: data?.email || u.email || '',
     memberSince: String(new Date(u.created_at).getFullYear()),
     role: u.app_metadata?.role === 'rider' ? 'rider' : 'customer',
   };
@@ -151,6 +152,16 @@ function ago(iso: string): string {
   if (days < 365) return unit(Math.floor(days / 30), 'month');
   return unit(Math.floor(days / 365), 'year');
 }
+
+/** orders.payment_method as the customer reads it ('wallet' is the FreshKart wallet; Razorpay instruments have their own labels). */
+export const methodLabel = (m: string): string =>
+  m === 'wallet' ? PROFILE.rows.wallet.label : db.PAYMENT_METHODS.find((x) => x.id === m)?.label ?? db.RAZORPAY_METHOD_LABELS[m] ?? m;
+
+/**
+ * A fresh name per postgres_changes subscription: removeChannel is async, and a remount that asks for the same name too soon
+ * gets the old, already-subscribed channel back, where `.on()` throws (crashed the app on launch).
+ */
+const topic = (name: string) => `${name}:${Math.random().toString(36).slice(2)}`;
 
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase!.rpc(fn, args);
@@ -300,7 +311,7 @@ function toOrder(r: OrderRow): Order {
     ...(() => { const c = r.status_history?.findLast((e) => e.status === 'cancelled'); return c ? { cancelledAt: when(c.at), cancelledOn: longWhen(c.at) } : {}; })(),
     total: r.total_paise / 100, slot: `${dayName(r.slot_date)} · ${r.slot_label}`,
     ...(r.wallet_paise ? { wallet: r.wallet_paise / 100 } : {}),
-    payment: r.payment_method === 'wallet' ? PROFILE.rows.wallet.label : db.PAYMENT_METHODS.find((m) => m.id === r.payment_method)?.label ?? db.RAZORPAY_METHOD_LABELS[r.payment_method] ?? r.payment_method, addressId: '',
+    payment: methodLabel(r.payment_method), addressId: '',
     ...(r.delivered_at ? { deliveredAt: when(r.delivered_at), deliveredOn: longWhen(r.delivered_at) } : {}),
     ...(() => {
       // On time: by the promised minute (instant) or before the slot window closed. Unknown (no promise, odd label): left out.
@@ -527,15 +538,21 @@ export const api = {
     place: (payload: Pick<Order, 'items' | 'total' | 'slot' | 'payment' | 'addressId'>) =>
       mock((): Order => ({ id: 'FK-' + (20500 + Math.floor(Math.random() * 400)), placedAt: 'Just now', status: 0, ...payload }), 1100),
     /** Places the order on the server. A retry with the same `idempotencyKey` returns the same order. */
-    placeLive: (o: { addressId: string; slotId: string; slotDate: string; payment: string; couponCode: string | null; useWallet: boolean; idempotencyKey: string }) =>
+    placeLive: (o: { addressId: string; slotId: string; slotDate: string; payment: string; couponCode: string | null; useWallet: boolean; idempotencyKey: string; expectedTotalPaise: number }) =>
       callFn<PlacedOrder>(
         'place-order',
         // Only whether to use the wallet: the server decides how much (min of balance and total).
-        { address_id: o.addressId, slot_id: o.slotId, slot_date: o.slotDate, payment_method: o.payment, coupon_code: o.couponCode, use_wallet: o.useWallet },
+        // expected_total_paise: the total on the Pay button; the server refuses (PRICE_CHANGED) if prices moved since.
+        { address_id: o.addressId, slot_id: o.slotId, slot_date: o.slotDate, payment_method: o.payment, coupon_code: o.couponCode, use_wallet: o.useWallet, expected_total_paise: o.expectedTotalPaise },
         { 'Idempotency-Key': o.idempotencyKey },
       ),
     verifyPayment: (orderId: string, p: { razorpay_payment_id: string; razorpay_signature: string }) =>
-      callFn<{ payment_status: string }>('verify-payment', { order_id: orderId, ...p }),
+      callFn<{ payment_status: string; payment_method: string | null }>('verify-payment', { order_id: orderId, ...p }),
+    /** The order's payment status and method as the server sees them (the Razorpay webhook sets 'paid' and the method used); null if unreadable. */
+    paymentStatus: async (orderId: string): Promise<{ status: string; method: string } | null> => {
+      const { data } = await supabase!.from('orders').select('payment_status, payment_method').eq('id', orderId).maybeSingle();
+      return data ? { status: data.payment_status as string, method: data.payment_method as string } : null;
+    },
     /** The tracking screen is open: the rider publishes live positions while this heartbeat is fresh (about 45 s). */
     heartbeat: async (orderId: string): Promise<void> => { if (supabase) await supabase.rpc('watch_order', { p_order: orderId }); },
     /** The customer's phone geocoded the address; the server uses it for the arrival check. First report wins. */
@@ -561,7 +578,7 @@ export const api = {
     watch: (onChange: () => void): (() => void) => {
       if (!supabase) return () => undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const ch = supabase.channel('orders')
+      const ch = supabase.channel(topic('orders'))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => { clearTimeout(timer); timer = setTimeout(onChange, 300); })
         .subscribe();
       return () => { clearTimeout(timer); supabase!.removeChannel(ch); };
@@ -665,14 +682,25 @@ export const api = {
         firstSlot = (data?.label as string | undefined) ?? '';
         if (last) emit(last);
       });
-      const ch = supabase.channel('service_status')
+      const ch = supabase.channel(topic('service_status'))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_status' }, (p) => emit(p.new as Row))
         .subscribe();
       return () => { supabase!.removeChannel(ch); };
     },
   },
   user: {
-    update: (patch: Partial<UserProfile>) => mock(() => patch, 600),
+    /** Saves name and email (the phone is the sign-in identity and stays as it is). */
+    update: async (patch: Partial<UserProfile>): Promise<Partial<UserProfile>> => {
+      if (!supabase) return mock(() => patch, 600);
+      const email = patch.email?.trim() ?? '';
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError('Enter a valid email address.', 'validation', 'BAD_EMAIL');
+      const uid = (await supabase.auth.getSession()).data.session?.user.id;
+      if (!uid) throw new ApiError('Log in to continue.', 'validation', 'UNAUTHORIZED');
+      const row = { name: patch.name?.trim(), email: email || null };
+      const { error } = await supabase.from('profiles').update(row).eq('user_id', uid);
+      if (error) throw new ApiError(error.message, 'network');
+      return { ...patch, email };
+    },
   },
   wallet: {
     /** The signed-in customer's wallet balance in paise (the signup credit, for now). Mock: a sample balance. */
@@ -710,7 +738,7 @@ export const api = {
     /** New messages in the person's conversations (staff replies arrive here), live through Realtime. Returns an unsubscribe. */
     watch: (onMessage: (m: SupportMessage) => void): (() => void) => {
       if (!supabase) return () => undefined;
-      const ch = supabase.channel('support_messages')
+      const ch = supabase.channel(topic('support_messages'))
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_messages' }, (p) => onMessage(toSupportMessage(p.new as SupportRow)))
         .subscribe();
       return () => { supabase!.removeChannel(ch); };
@@ -745,7 +773,7 @@ export const api = {
     watch: (onChange: () => void): (() => void) => {
       if (!supabase) return () => undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const ch = supabase.channel('notifications')
+      const ch = supabase.channel(topic('notifications'))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => { clearTimeout(timer); timer = setTimeout(onChange, 300); })
         .subscribe();
       return () => { clearTimeout(timer); supabase!.removeChannel(ch); };

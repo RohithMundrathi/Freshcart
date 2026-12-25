@@ -3,7 +3,7 @@ import React, { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import { AddressCard } from '../components/AddressCard';
 import { AppBar } from '../components/AppBar';
 import { Button } from '../components/Button';
@@ -45,6 +45,7 @@ export default function ProfileScreen() {
 
   const [sheet, setSheet] = useState<SheetName>(null);
   const [draft, setDraft] = useState<UserProfile>(user.profile);
+  const [emailError, setEmailError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [logout, setLogout] = useState(false);
   // The same remembered choice checkout opens with (cart store), from the same list checkout offers.
@@ -71,8 +72,10 @@ export default function ProfileScreen() {
       user.update(next);
       setSheet(null);
       toast.show({ type: 'success', message: PROFILE.edit.saved });
-    } catch {
-      toast.show({ type: 'error', message: PROFILE.edit.failed, action: PROFILE.edit.retry, onAction: save });
+    } catch (e) {
+      // A bad email belongs next to the field; anything else is a network failure.
+      if (e instanceof ApiError && e.code === 'BAD_EMAIL') setEmailError(e.message);
+      else toast.show({ type: 'error', message: PROFILE.edit.failed, action: PROFILE.edit.retry, onAction: save });
     }
     setSaving(false);
   };
@@ -165,8 +168,8 @@ export default function ProfileScreen() {
             label={PROFILE.edit.phone} value={draft.phone} onChangeText={(phone) => setDraft({ ...draft, phone })} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber"
           />
           <TextField
-            label={PROFILE.edit.email} value={draft.email} onChangeText={(email) => setDraft({ ...draft, email })} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
-            autoComplete="email" textContentType="emailAddress" help={PROFILE.edit.emailHelp}
+            label={PROFILE.edit.email} value={draft.email} onChangeText={(email) => { setDraft({ ...draft, email }); setEmailError(undefined); }} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+            autoComplete="email" textContentType="emailAddress" help={PROFILE.edit.emailHelp} error={emailError}
           />
         </View>
       </Sheet>
