@@ -21,6 +21,7 @@ import { newOrderMessage, useDesktopAlerts, useNewOrderAlerts, useTitleCount } f
 import { GROUPS, type SectionKey } from '@/features/registry';
 import { createClient } from '@/lib/supabase/browser';
 import { ROLE_LABEL, canOpen, type Role } from '@/lib/rbac';
+import { ProduceArt } from './ProduceArt';
 import { useCan } from './RoleProvider';
 import { useTheme } from './ThemeRoot';
 
@@ -57,15 +58,16 @@ export function Shell({ email, role, children }: { email: string; role: Role; ch
 
   return (
     <AppShell
-      contentPadding={6}
+      variant="wash"
+      contentPadding={5}
       topNav={
         <TopNav
           label="FreshKart Admin"
-          heading={<TopNavHeading heading="FreshKart Admin" />}
+          heading={<TopNavHeading logo={<ProduceArt art="basket" tint="green" size={32} label="FreshKart" />} heading="FreshKart" subheading="Admin" headingHref="/dashboard/" as={Link} />}
           endContent={
             <HStack gap={1} vAlign="center">
               {seesOrders && desktop.permission === 'default' && (
-                <Button variant="ghost" size="sm" label="Enable desktop alerts" icon={<BellAlertIcon width={18} height={18} />} onClick={desktop.enable} />
+                <Button variant="ghost" isIconOnly label="Enable desktop alerts" icon={<BellAlertIcon width={18} height={18} />} onClick={desktop.enable} />
               )}
               <Button variant="ghost" isIconOnly label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
                 icon={dark ? <SunIcon width={18} height={18} /> : <MoonIcon width={18} height={18} />} onClick={toggle} />

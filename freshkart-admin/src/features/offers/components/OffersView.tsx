@@ -23,6 +23,8 @@ import { useCouponAction } from '../mutations';
 import { couponStatus, useCoupons, type CouponRow, type CouponStatus } from '../queries';
 import { CouponForm } from './CouponForm';
 import { SignupCreditCard } from './SignupCreditCard';
+import { ReceiptPercentIcon, TicketIcon } from '@heroicons/react/24/outline';
+import { KpiTile } from '@/ui/admin/KpiTile';
 
 // pct values are percent, flat values are paise, delivery coupons carry no value.
 const offer = (c: CouponRow) => {
@@ -36,11 +38,11 @@ const used = (c: CouponRow) => `${c.used} / ${c.max_uses ?? 'no limit'}${c.per_u
 // Three columns plus actions so the table fits a 360px phone; each cell stacks its details.
 const baseColumns: ColumnDef<CouponRow, any>[] = [
   { accessorKey: 'code', header: 'Coupon', cell: ({ row: { original: c } }) => (
-    <VStack gap={0.5}><Text weight="bold">{c.code}</Text><Text>{offer(c)}</Text><Text type="supporting">{c.min_paise ? `Min order ${inr(c.min_paise)}` : 'Any order'}</Text></VStack>
+    <VStack gap={0.5}><Text weight="bold" color="accent">{c.code}</Text><Text>{offer(c)}</Text><Text type="supporting">{c.min_paise ? `Min order ${inr(c.min_paise)}` : 'Any order'}</Text></VStack>
   ) },
   { accessorKey: 'used', header: 'Used', cell: (c) => <Text hasTabularNumbers>{used(c.row.original)}</Text> },
   { id: 'status', header: 'Status', accessorFn: (c) => couponStatus(c), cell: (c) => (
-    <VStack gap={0.5}><StatusBadge tone={TONE[c.getValue() as CouponStatus]}>{c.getValue()}</StatusBadge><Text type="supporting">{ends(c.row.original)}</Text></VStack>
+    <VStack gap={0.5} hAlign="start"><StatusBadge tone={TONE[c.getValue() as CouponStatus]}>{c.getValue()}</StatusBadge><Text type="supporting">{ends(c.row.original)}</Text></VStack>
   ) },
 ];
 const TONE: Record<CouponStatus, Tone> = { Active: 'success', Paused: 'neutral', Scheduled: 'info', Expired: 'warning' };
@@ -67,13 +69,17 @@ export function OffersView() {
   }], [canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <VStack gap={2}>
-      <PageHeader title="Offers & coupons" subtitle={data ? `${data.redemptions.toLocaleString('en-IN')} redemptions across ${data.coupons.length} coupons` : undefined}>
-        {canEdit && <Button variant="primary" size="sm" icon={<Icon icon={PlusIcon} />} label="New coupon" onClick={() => setForm({ coupon: null })} />}
+    <VStack gap={3}>
+      <PageHeader title="Offers & coupons" subtitle="Coupons, new-customer credit and the home banner">
+        {canEdit && <Button variant="primary" icon={<Icon icon={PlusIcon} />} label="New coupon" onClick={() => setForm({ coupon: null })} />}
       </PageHeader>
+      <Grid columns={{ minWidth: 150, repeat: 'fit' }} gap={2} aria-label="Coupon summary">
+        <KpiTile loading={isPending} icon={TicketIcon} label="Live coupons" value={data ? String(data.coupons.filter((c) => couponStatus(c) === 'Active').length) : '–'} hint={data ? `${data.coupons.length} in total` : undefined} />
+        <KpiTile loading={isPending} icon={ReceiptPercentIcon} label="Redemptions" value={data ? data.redemptions.toLocaleString('en-IN') : '–'} hint="On orders that were not cancelled" />
+      </Grid>
       <VStack gap={1} as="section">
         <Heading level={2}>Coupons</Heading>
-        <DataTable columns={columns} data={data?.coupons ?? []} getRowId={(c) => c.code} loading={isPending} error={error ? 'Check your connection and try again.' : null}
+        <DataTable label="Coupons" minColumns={6} columns={columns} data={data?.coupons ?? []} getRowId={(c) => c.code} loading={isPending} error={error ? 'Check your connection and try again.' : null}
           onRetry={() => refetch()} emptyTitle="No coupons yet" emptyMessage={canEdit ? 'Create one with New coupon.' : 'Coupons will show up here once they exist.'} />
         <Text type="supporting">Used counts redemptions on orders that were not cancelled. Paused coupons are hidden from customers; coupons can’t be deleted once created.</Text>
       </VStack>

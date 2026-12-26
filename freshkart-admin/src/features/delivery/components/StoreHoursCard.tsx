@@ -2,11 +2,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { CheckIcon } from '@heroicons/react/24/outline';
+import { BuildingStorefrontIcon, CheckIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Text } from '@astryxdesign/core/Text';
 import { TimeInput, type TimeInputProps } from '@astryxdesign/core/TimeInput';
@@ -46,7 +47,7 @@ export function StoreHoursCard({ hours, canEdit }: { hours: StoreHours; canEdit:
       {/* Astryx has no Form component: the native <form> owns submit (same as the fees card). */}
       <form onSubmit={submit} noValidate aria-label="Store hours">
         <VStack gap={1.5}>
-          <Heading level={2}>Store hours</Heading>
+          <HStack gap={1} vAlign="center"><Icon icon={BuildingStorefrontIcon} /><Heading level={2}>Store hours</Heading></HStack>
           <Text type="supporting">India time. The store opens and closes on its own at these times.</Text>
           <Grid columns={{ minWidth: 160, max: 3 }} gap={1.5}>
             {FIELDS.map((f) => (

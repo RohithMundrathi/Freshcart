@@ -9,21 +9,22 @@ import { Card } from '@astryxdesign/core/Card';
 import { Divider } from '@astryxdesign/core/Divider';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Grid } from '@astryxdesign/core/Grid';
-import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { List, ListItem } from '@astryxdesign/core/List';
-import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { ArrowDownTrayIcon, ExclamationTriangleIcon } from '@heroicons/react/20/solid';
+import { ArrowPathIcon, ShoppingBagIcon, UsersIcon } from '@heroicons/react/24/outline';
+import { KpiTile } from '@/ui/admin/KpiTile';
 import { DataTable } from '@/ui/admin/DataTable';
 import { DisabledField } from '@/ui/admin/DisabledField';
 import { FilterBar } from '@/ui/admin/FilterBar';
 import { NOT_CONNECTED, NotConnectedNote } from '@/ui/admin/NotConnected';
 import { PageHeader } from '@/ui/admin/PageHeader';
+import { SidePanel } from '@/ui/admin/SidePanel';
 import { StatusBadge, type Tone } from '@/ui/admin/StatusBadge';
 import { CUSTOMER_LIMIT, SEGMENT_TEXT, useCustomers, type Customer, type Segment } from '../queries';
 
@@ -35,7 +36,7 @@ const CustomerAvatar = ({ c, big }: { c: Customer; big?: boolean }) => <Avatar n
 
 const columns: ColumnDef<Customer, any>[] = [
   { id: 'name', header: 'Customer', accessorFn: (c) => c.name ?? '', cell: ({ row: { original: c } }) => (
-    <HStack gap={1.5} vAlign="center"><CustomerAvatar c={c} /><VStack gap={0}><Text weight="bold">{c.name || 'No name'}</Text><Text type="supporting">{c.phone || c.email || '–'}</Text></VStack></HStack>
+    <HStack gap={1.5} vAlign="center"><CustomerAvatar c={c} /><StackItem size="fill"><VStack gap={0}><Text weight="bold" maxLines={1}>{c.name || 'No name'}</Text><Text type="supporting" maxLines={1}>{c.phone || c.email || '–'}</Text></VStack></StackItem></HStack>
   ) },
   { accessorKey: 'orders', header: 'Orders', cell: (c) => <Text hasTabularNumbers>{c.getValue()}</Text> },
   { accessorKey: 'spent', header: 'Lifetime value', cell: (c) => <Text weight="bold" hasTabularNumbers>{inr(c.getValue())}</Text> },
@@ -60,82 +61,80 @@ export function CustomersView() {
   const buyers = all.filter((c) => c.orders > 0);
   const recent = all.filter((c) => c.last && Date.now() - new Date(c.last).getTime() <= 30 * 864e5).length;
   const repeat = buyers.length ? Math.round((buyers.filter((c) => c.orders >= 2).length / buyers.length) * 100) : null;
-  const subtitle = data ? `${data.total.toLocaleString('en-IN')} customers · ${recent} ordered in the last 30 days · ${repeat === null ? '–' : `${repeat}%`} repeat rate` : undefined;
   const count = (n: number) => (isPending ? '' : ` · ${n}`);
 
   if (error) return (
     <VStack gap={2}>
       <PageHeader title="Customers" />
-      <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load customers" description="Check your connection and try again." actions={<Button label="Try again" onClick={() => refetch()} />} />
+      <EmptyState icon={<Icon icon={ExclamationTriangleIcon} color="warning" />} title="We could not load customers" description="Check your connection and try again." actions={<Button variant="primary" label="Try again" onClick={() => refetch()} />} />
     </VStack>
   );
 
   return (
-    <VStack gap={2}>
-      <PageHeader title="Customers" subtitle={subtitle}>
-        <Button variant="secondary" size="sm" icon={<Icon icon={ArrowDownTrayIcon} />} label="Export" isDisabled tooltip={NOT_CONNECTED} />
+    <VStack gap={3}>
+      <PageHeader title="Customers" subtitle="Who orders, how often, and what they spend"
+        filters={
+          <FilterBar search={q} onSearch={setQ} placeholder="Search name, phone or email">
+            {/* Toggle buttons, not a SegmentedControl: clicking the active segment again clears it. */}
+            <Button size="sm" variant={!seg ? 'primary' : 'secondary'} label={`All${count(all.length)}`} onClick={() => setSeg(null)} />
+            {SEGMENTS.map((s) => <Button key={s} size="sm" variant={seg === s ? 'primary' : 'secondary'} label={`${s}${count(all.filter((c) => c.segment === s).length)}`} onClick={() => setSeg(seg === s ? null : s)} />)}
+          </FilterBar>
+        }>
+        <Button variant="secondary" icon={<Icon icon={ArrowDownTrayIcon} />} label="Export" isDisabled tooltip={NOT_CONNECTED} />
       </PageHeader>
-      <FilterBar search={q} onSearch={setQ} placeholder="Search name, phone or email">
-        {/* Toggle buttons, not a SegmentedControl: clicking the active segment again clears it. */}
-        <Button size="sm" variant={!seg ? 'primary' : 'secondary'} label={`All${count(all.length)}`} onClick={() => setSeg(null)} />
-        {SEGMENTS.map((s) => <Button key={s} size="sm" variant={seg === s ? 'primary' : 'secondary'} label={`${s}${count(all.filter((c) => c.segment === s).length)}`} onClick={() => setSeg(seg === s ? null : s)} />)}
-      </FilterBar>
+      <Grid columns={{ minWidth: 150, repeat: 'fit' }} gap={2} aria-label="Customer summary">
+        <KpiTile loading={isPending} icon={UsersIcon} label="Customers" value={data ? data.total.toLocaleString('en-IN') : '–'} hint={`${buyers.length} have ordered`} />
+        <KpiTile loading={isPending} icon={ShoppingBagIcon} label="Ordered in 30 days" value={String(recent)} />
+        <KpiTile loading={isPending} icon={ArrowPathIcon} label="Repeat rate" value={repeat === null ? '–' : `${repeat}%`} hint="Buyers with 2 or more orders" />
+      </Grid>
       <Text type="supporting" as="p">
         {SEGMENT_TEXT}
         {data?.capped && ` Showing the newest ${CUSTOMER_LIMIT} of ${data.total.toLocaleString('en-IN')} customers; counts and segments cover these only.`}
         {data?.ordersCapped && ' Order history is capped at 1,000 orders, so very active customers may be undercounted.'}
       </Text>
-      <HStack gap={2} wrap="wrap" vAlign="start">
-        <StackItem size="fill">
-          <DataTable columns={columns} data={rows} getRowId={(c) => c.user_id} loading={isPending} onRowClick={(c) => setSel(c.user_id)}
-            emptyTitle={all.length ? 'No customers match' : 'No customers yet'} emptyMessage={all.length ? 'Try a different search or segment.' : 'Customers appear here after they sign up.'} />
-        </StackItem>
-        <Card width={340} padding={3}>
+      <DataTable columns={columns} data={rows} getRowId={(c) => c.user_id} loading={isPending} onRowClick={(c) => setSel(c.user_id)} label="Customers" minColumns={8}
+        emptyTitle={all.length ? 'No customers match' : 'No customers yet'} emptyMessage={all.length ? 'Try a different search or segment.' : 'Customers appear here after they sign up.'} />
+      {/* Details open in the side panel (like Orders), so the table keeps the full width at 1280px and on a phone. */}
+      {picked && (
+        <SidePanel open title={picked.name || 'Customer'} onClose={() => setSel(null)}>
           <VStack as="aside" aria-label="Customer details" gap={2}>
-            {isPending ? <Skeleton height={160} /> : !picked ? (
-              <Text type="supporting">Select a customer to see their orders.</Text>
-            ) : (
-              <>
-                <HStack gap={1.5} vAlign="center">
-                  <CustomerAvatar c={picked} big />
-                  <VStack gap={0.5}>
-                    <Heading level={2}>{picked.name || 'No name'}</Heading>
-                    <Text type="supporting">{`Customer since ${new Date(picked.created_at).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}${picked.email ? ` · ${picked.email}` : ''}`}</Text>
-                    {picked.phone && <Text type="supporting">{picked.phone}</Text>}
-                  </VStack>
-                </HStack>
-                <Grid columns={3} gap={1}>
-                  {([[picked.orders, 'orders'], [picked.orders ? inr(picked.avg) : '–', 'avg order'], [picked.refunds, 'refunds']] as const).map(([v, l]) => (
-                    <Card key={l} variant="muted" padding={1.5}>
-                      <VStack gap={0} hAlign="center"><Text type="large" weight="semibold" hasTabularNumbers>{v}</Text><Text type="supporting">{l}</Text></VStack>
-                    </Card>
-                  ))}
-                </Grid>
-                <VStack gap={0.5}>
-                  <Text type="label">Recent orders</Text>
-                  {picked.recent.length === 0 ? <Text type="supporting">No orders yet.</Text> : (
-                    <List density="compact" edge="flush" hasDividers>
-                      {picked.recent.map((o) => (
-                        <ListItem key={o.id} label={o.public_id} description={`${when(o.placed_at)} · ${o.status.replace(/_/g, ' ')}`}
-                          endContent={<Text hasTabularNumbers>{inr(o.total_paise)}</Text>} />
-                      ))}
-                    </List>
-                  )}
-                </VStack>
-                <Divider />
-                <VStack gap={1}>
-                  <DisabledField label="Add store credit" prefix="₹" value="" />
-                  <NotConnectedNote what="Store credit" />
-                </VStack>
-                <Switch label="Block ordering" description="For fraud or abuse only." value={false} onChange={() => {}} isDisabled disabledMessage={NOT_CONNECTED}
-                  labelPosition="start" labelSpacing="spread" width="100%" />
-                <NotConnectedNote what="Blocking an account" />
-                <Button variant="secondary" size="sm" label="View all orders" href="/orders" as={Link} />
-              </>
+          <HStack gap={1.5} vAlign="center">
+            <CustomerAvatar c={picked} big />
+            <VStack gap={0.5}>
+              <Text type="supporting">{`Customer since ${new Date(picked.created_at).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}${picked.email ? ` · ${picked.email}` : ''}`}</Text>
+              {picked.phone && <Text type="supporting">{picked.phone}</Text>}
+            </VStack>
+          </HStack>
+          <Grid columns={3} gap={1}>
+            {([[picked.orders, 'orders'], [picked.orders ? inr(picked.avg) : '–', 'avg order'], [picked.refunds, 'refunds']] as const).map(([v, l]) => (
+              <Card key={l} variant="muted" padding={1.5}>
+                <VStack gap={0} hAlign="center"><Text type="large" weight="semibold" hasTabularNumbers>{v}</Text><Text type="supporting">{l}</Text></VStack>
+              </Card>
+            ))}
+          </Grid>
+          <VStack gap={0.5}>
+            <Text type="label">Recent orders</Text>
+            {picked.recent.length === 0 ? <Text type="supporting">No orders yet.</Text> : (
+              <List density="compact" edge="flush" hasDividers>
+                {picked.recent.map((o) => (
+                  <ListItem key={o.id} label={<Text weight="semibold" color="accent">{o.public_id}</Text>} description={`${when(o.placed_at)} · ${o.status.replace(/_/g, ' ')}`}
+                    endContent={<Text hasTabularNumbers>{inr(o.total_paise)}</Text>} />
+                ))}
+              </List>
             )}
           </VStack>
-        </Card>
-      </HStack>
+          <Divider />
+          <VStack gap={1}>
+            <DisabledField label="Add store credit" prefix="₹" value="" />
+            <NotConnectedNote what="Store credit" />
+          </VStack>
+          <Switch label="Block ordering" description="For fraud or abuse only." value={false} onChange={() => {}} isDisabled disabledMessage={NOT_CONNECTED}
+            labelPosition="start" labelSpacing="spread" width="100%" />
+          <NotConnectedNote what="Blocking an account" />
+          <Button variant="secondary" size="sm" label="View all orders" href="/orders/" as={Link} />
+          </VStack>
+        </SidePanel>
+      )}
     </VStack>
   );
 }

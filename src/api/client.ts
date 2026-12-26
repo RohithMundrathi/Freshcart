@@ -660,11 +660,11 @@ export const api = {
   },
   service: {
     /** Current service mode, instant-delivery window (null when off), store location and store hours, then live changes (Realtime). Returns an unsubscribe. */
-    watch: (onStatus: (mode: 'normal' | 'rain' | 'closed', instant: { min: number; max: number } | null, store: LatLng | null, hours: StoreHours | null) => void): (() => void) => {
+    watch: (onStatus: (mode: 'normal' | 'rain' | 'closed', instant: { min: number; max: number } | null, store: LatLng | null, hours: StoreHours | null, message: string | null) => void): (() => void) => {
       if (!supabase) return () => undefined;
       type Row = {
         mode?: 'normal' | 'rain' | 'closed'; instant_enabled?: boolean; instant_min_minutes?: number; instant_max_minutes?: number;
-        latitude?: number | null; longitude?: number | null; opens_at?: string; last_order_at?: string;
+        latitude?: number | null; longitude?: number | null; opens_at?: string; last_order_at?: string; message?: string | null;
       };
       let firstSlot = '';
       let last: Row | null = null;
@@ -673,7 +673,8 @@ export const api = {
         if (!r?.mode) return;
         onStatus(r.mode, r.instant_enabled && r.instant_min_minutes && r.instant_max_minutes ? { min: r.instant_min_minutes, max: r.instant_max_minutes } : null,
           r.latitude != null && r.longitude != null ? { lat: r.latitude, lng: r.longitude } : null,
-          r.opens_at && r.last_order_at && firstSlot ? { opensAt: r.opens_at, lastOrderAt: r.last_order_at, firstSlot } : null);
+          r.opens_at && r.last_order_at && firstSlot ? { opensAt: r.opens_at, lastOrderAt: r.last_order_at, firstSlot } : null,
+          r.message?.trim() || null);
       };
       // `*` so a database without the instant-delivery migration still answers (instant then stays off).
       supabase.from('service_status').select('*').single().then(({ data }) => emit(data as Row | null));

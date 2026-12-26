@@ -1,6 +1,7 @@
 'use client';
-import { Center } from '@astryxdesign/core/Center';
-import { Spinner } from '@astryxdesign/core/Spinner';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Skeleton } from '@astryxdesign/core/Skeleton';
+import { VStack } from '@astryxdesign/core/VStack';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { roleFromClaims, type Role } from '@/lib/rbac';
@@ -36,6 +37,13 @@ export function StaffGate({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, [router, pathname]);
 
-  if (!staff) return <Center height="100dvh"><Spinner label="Checking your access" /></Center>;
+  // Page-shaped placeholder while the session is checked, so a reload doesn't flash a blank spinner screen.
+  if (!staff) return (
+    <VStack gap={3} padding={3} height="100dvh" aria-busy="true" aria-label="Checking your access">
+      <Skeleton height={40} width={240} />
+      <HStack gap={2}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={104} index={i} />)}</HStack>
+      <VStack gap={1.5}>{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} height={48} index={i} />)}</VStack>
+    </VStack>
+  );
   return <RoleProvider role={staff.role}><Shell email={staff.email} role={staff.role}>{children}</Shell></RoleProvider>;
 }
