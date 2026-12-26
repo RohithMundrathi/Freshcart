@@ -17,6 +17,7 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { InputGroup, InputGroupText } from '@astryxdesign/core/InputGroup';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
+import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -75,10 +76,12 @@ const baseColumns: ColumnDef<ProductRow, any>[] = [
     cell: ({ row: { original: p } }) => (
       <HStack gap={1.5} vAlign="center">
         <ProduceArt art={p.art ?? 'basket'} tint={p.tint ?? 'neutral'} size={40} />
-        <VStack gap={0}>
-          <Text weight="bold">{p.name}</Text>
-          <Text type="supporting">{p.origin ? `${p.origin} · ` : ''}per {p.unit}</Text>
-        </VStack>
+        <StackItem size="fill">
+          <VStack gap={0}>
+            <Text weight="bold" maxLines={1}>{p.name}</Text>
+            <Text type="supporting" maxLines={1}>{p.origin ? `${p.origin} · ` : ''}per {p.unit}</Text>
+          </VStack>
+        </StackItem>
       </HStack>
     ),
   },
@@ -138,23 +141,25 @@ export function ProductsView() {
   const live = data?.filter((p) => p.is_active).length ?? 0;
 
   return (
-    <VStack gap={2}>
-      <PageHeader title="Products" subtitle={data ? `${live} live · ${data.length - live} hidden` : undefined}>
+    <VStack gap={3}>
+      <PageHeader title="Products" subtitle={data ? `${live} live · ${data.length - live} hidden` : 'Prices, stock and what customers see in the app'}
+        filters={
+          <VStack gap={1}>
+            <FilterBar search={search} onSearch={setSearch} placeholder="Search products" />
+            {cats.data && cats.data.length > 0 && (
+              <HStack gap={1} wrap="wrap" role="group" aria-label="Filter by category">
+                <ToggleButton size="sm" label="All" isPressed={cat === 'all'} onPressedChange={() => setCat('all')}>All</ToggleButton>
+                {cats.data.map((c) => <ToggleButton key={c.id} size="sm" label={c.label} isPressed={cat === c.id} onPressedChange={() => setCat(c.id)}>{c.label}</ToggleButton>)}
+              </HStack>
+            )}
+          </VStack>
+        }>
         <HStack gap={1} wrap="wrap">
-          <Button variant="secondary" size="sm" icon={<Icon icon={ArrowDownTrayIcon} />} label="Bulk import CSV" isDisabled tooltip={NOT_CONNECTED} />
-          {canEdit && <Button variant="primary" size="sm" icon={<Icon icon={PlusIcon} />} label="Add product" onClick={() => setForm(true)} />}
+          <Button variant="secondary" icon={<Icon icon={ArrowDownTrayIcon} />} label="Bulk import CSV" isDisabled tooltip={NOT_CONNECTED} />
+          {canEdit && <Button variant="primary" icon={<Icon icon={PlusIcon} />} label="Add product" onClick={() => setForm(true)} />}
         </HStack>
       </PageHeader>
-      <VStack gap={1}>
-        <FilterBar search={search} onSearch={setSearch} placeholder="Search products" />
-        {cats.data && cats.data.length > 0 && (
-          <HStack gap={1} wrap="wrap" role="group" aria-label="Filter by category">
-            <ToggleButton size="sm" label="All" isPressed={cat === 'all'} onPressedChange={() => setCat('all')}>All</ToggleButton>
-            {cats.data.map((c) => <ToggleButton key={c.id} size="sm" label={c.label} isPressed={cat === c.id} onPressedChange={() => setCat(c.id)}>{c.label}</ToggleButton>)}
-          </HStack>
-        )}
-      </VStack>
-      <DataTable columns={columns} data={rows} getRowId={(p) => p.id} loading={isPending} error={error ? 'Check your connection and try again.' : null}
+      <DataTable label="Products" minColumns={9} columns={columns} data={rows} getRowId={(p) => p.id} loading={isPending} error={error ? 'Check your connection and try again.' : null}
         onRetry={() => refetch()} emptyTitle="No products found" emptyMessage="Try a different search or category." />
       {form && <ProductForm categories={cats.data ?? []} onClose={() => setForm(false)} />}
       <AlertDialog isOpen={confirm?.kind === 'hide'} onOpenChange={(o) => { if (!o) setConfirm(null); }} title={`Hide ${confirm?.p.name ?? 'product'}?`}

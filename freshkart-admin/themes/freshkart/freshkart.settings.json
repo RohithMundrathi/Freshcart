@@ -25,12 +25,6 @@
     },
     {
       "thing": "--color-background-body",
-      "value": "#f8faf8",
-      "source": "token",
-      "mode": "light"
-    },
-    {
-      "thing": "--color-background-body",
       "value": "#0e1311",
       "source": "token",
       "mode": "dark"
@@ -44,6 +38,50 @@
       "thing": "warning",
       "value": "#b7791f",
       "source": "dial"
+    },
+    {
+      "thing": "background",
+      "value": "var(--color-accent)",
+      "source": "property",
+      "on": "side-nav-item",
+      "state": "selected"
+    },
+    {
+      "thing": "color",
+      "value": "var(--color-on-accent)",
+      "source": "property",
+      "on": "side-nav-item",
+      "state": "selected"
+    },
+    {
+      "thing": "--color-background-body",
+      "value": "#eef3f0",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "background",
+      "value": "var(--color-background-surface)",
+      "source": "property",
+      "on": "app-shell-sidenav"
+    },
+    {
+      "thing": "background",
+      "value": "var(--color-background-surface)",
+      "source": "property",
+      "on": "app-shell-header"
+    },
+    {
+      "thing": "border-right",
+      "value": "var(--border-width) solid var(--color-border)",
+      "source": "property",
+      "on": "app-shell-sidenav"
+    },
+    {
+      "thing": "border-bottom",
+      "value": "var(--border-width) solid var(--color-border)",
+      "source": "property",
+      "on": "app-shell-header"
     }
   ],
   "lifted": [],

@@ -22,9 +22,11 @@ import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } f
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
-import { BoltIcon, CheckIcon, CloudIcon, ExclamationTriangleIcon, MoonIcon } from '@heroicons/react/24/outline';
+import { BoltIcon, BuildingStorefrontIcon, CalendarDaysIcon, ChatBubbleBottomCenterTextIcon, CheckIcon, ClockIcon, CloudIcon, ExclamationTriangleIcon, MoonIcon, SignalIcon } from '@heroicons/react/24/outline';
+import { KpiTile } from '@/ui/admin/KpiTile';
 import { DisabledField } from '@/ui/admin/DisabledField';
 import { NOT_CONNECTED, NotConnectedNote } from '@/ui/admin/NotConnected';
+import { TableScroll } from '@/ui/admin/DataTable';
 import { PageHeader } from '@/ui/admin/PageHeader';
 import { useToast } from '@/ui/admin/Providers';
 import { useSetInstantDelivery, useSetServiceMode, type ServiceMode } from '../mutations';
@@ -45,7 +47,7 @@ const Cap = ({ booked, capacity }: { booked: number; capacity: number }) => {
   return <Badge variant={r >= 1 ? 'error' : r >= SPEC.fillingAt ? 'warning' : 'success'} label={`${booked}/${capacity}`} />;
 };
 const ErrorState = ({ title, onRetry }: { title: string; onRetry: () => void }) => (
-  <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title={title} description="Check your connection and try again." actions={<Button label="Try again" onClick={onRetry} />} />
+  <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title={title} description="Check your connection and try again." actions={<Button variant="primary" label="Try again" onClick={onRetry} />} />
 );
 
 const minutes = (what: string) =>
@@ -79,11 +81,11 @@ function InstantDeliveryCard({ current, canEdit }: { current: InstantSettings; c
           )} />
           <Grid columns={2} gap={1.5}>
             <Controller name="min_minutes" control={control} render={({ field }) => (
-              <TextInput label="Minimum (min)" inputMode="numeric" value={String(field.value ?? '')} onChange={(x) => field.onChange(x)}
+              <TextInput label="Minimum (min)" startIcon={ClockIcon} inputMode="numeric" value={String(field.value ?? '')} onChange={(x) => field.onChange(x)}
                 isDisabled={!canEdit} status={fieldError(errors.min_minutes?.message)} />
             )} />
             <Controller name="max_minutes" control={control} render={({ field }) => (
-              <TextInput label="Maximum (min)" inputMode="numeric" value={String(field.value ?? '')} onChange={(x) => field.onChange(x)}
+              <TextInput label="Maximum (min)" startIcon={ClockIcon} inputMode="numeric" value={String(field.value ?? '')} onChange={(x) => field.onChange(x)}
                 isDisabled={!canEdit} status={fieldError(errors.max_minutes?.message)} />
             )} />
           </Grid>
@@ -117,26 +119,45 @@ export function DeliveryView() {
   const text = message ?? s?.message ?? '';
   const dirty = !!s && (picked !== current || text !== (s.message ?? ''));
   const f = fees.data;
+  // Today's column of the slot table, summed: how full today is across all slots.
+  const today = slots.data?.days[0]?.key;
+  const todayBooked = slots.data && today ? slots.data.slots.reduce((n, sl) => n + (slots.data.booked[`${sl.id}|${today}`] ?? 0), 0) : 0;
+  const todayCap = slots.data?.slots.reduce((n, sl) => n + sl.capacity, 0) ?? 0;
+  const hhmm = (t?: string | null) => (t ? new Date(`1970-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }).replace(':00', '') : '–');
+  const modeInfo = MODES.find((m) => m.id === current);
 
   return (
     <VStack gap={3}>
       <PageHeader title="Delivery & service" subtitle="Changes reach every customer's app within seconds">
-        <Button variant="primary" size="sm" label="Save changes" icon={<Icon icon={CheckIcon} />} isDisabled={!dirty || !canEdit} isLoading={set.isPending}
-          onClick={() => (picked === 'normal' ? save() : setConfirm(true))} />
+        <Button variant="primary" label="Save changes" icon={<Icon icon={CheckIcon} />} isDisabled={!dirty || !canEdit} isLoading={set.isPending}
+          onClick={() => (picked === 'normal' || picked === current ? save() : setConfirm(true))} />
       </PageHeader>
 
       {s && s.mode !== 'normal' && <Banner status={s.mode === 'rain' ? 'info' : 'warning'} title={s.mode === 'rain' ? 'Rain mode is on' : 'The shop is closed'} description={s.message ?? undefined} />}
 
+      <Grid columns={{ minWidth: 160, max: 4 }} gap={2}>
+        <KpiTile loading={status.isPending} icon={modeInfo?.icon ?? SignalIcon} label="Service now" value={modeInfo?.title ?? '–'}
+          tone={current === 'normal' ? 'accent' : current === 'rain' ? 'neutral' : 'warning'} hint={s?.message || 'No message to customers'} />
+        <KpiTile loading={slots.isPending} icon={CalendarDaysIcon} label="Booked today" value={slots.data ? `${todayBooked} / ${todayCap}` : '–'}
+          tone={todayCap && todayBooked / todayCap >= SPEC.fillingAt ? 'warning' : 'accent'} hint="Orders across all slots" />
+        <KpiTile loading={instant.isPending} icon={BoltIcon} label="Instant delivery" value={instant.data ? (instant.data.enabled ? 'On' : 'Off') : '–'}
+          tone={instant.data?.enabled ? 'accent' : 'neutral'} hint={instant.data?.enabled ? `${instant.data.min_minutes}–${instant.data.max_minutes} min` : 'Not offered at checkout'} />
+        <KpiTile loading={status.isPending} icon={BuildingStorefrontIcon} label="Store hours" value={s ? `${hhmm(s.opens_at)} – ${hhmm(s.closes_at)}` : '–'}
+          tone="neutral" hint={s ? `Same-day orders until ${hhmm(s.last_order_at)}` : undefined} />
+      </Grid>
+
       <Card>
         <VStack gap={2}>
+          <HStack gap={1} vAlign="center"><Icon icon={SignalIcon} /><Heading level={2}>Service mode</Heading></HStack>
           {status.isPending ? <Skeleton height={160} /> : (
-            <RadioList label="Service mode" value={picked} onChange={(v) => setMode(v as ServiceMode)} isDisabled={!canEdit}>
+            <RadioList label="Service mode" isLabelHidden value={picked} onChange={(v) => setMode(v as ServiceMode)} isDisabled={!canEdit}>
               {MODES.map((m) => (
                 <RadioListItem key={m.id} value={m.id} label={m.title} description={m.body} startContent={<Icon icon={m.icon} color={m.tone} size="lg" />} />
               ))}
             </RadioList>
           )}
-          <TextInput label="Message to customers" value={text} onChange={(v) => setMessage(v.slice(0, 200))} description="Optional. Keep it short and practical." />
+          <TextInput label="Message to customers" startIcon={ChatBubbleBottomCenterTextIcon} value={text} onChange={(v) => setMessage(v.slice(0, 200))}
+            description="Optional. Replaces the text in the app’s rain or closed banner on Home. Keep it short and practical." isDisabled={!canEdit} />
         </VStack>
       </Card>
 
@@ -144,13 +165,14 @@ export function DeliveryView() {
         <Card padding={0}>
           <VStack>
             <HStack gap={1} vAlign="center" hAlign="between" wrap="wrap" padding={2}>
-              <Heading level={2}>Slot capacity · booked / max orders</Heading>
+              <HStack gap={1} vAlign="center"><Icon icon={CalendarDaysIcon} /><Heading level={2}>Slot capacity · booked / max orders</Heading></HStack>
               <Text type="supporting">Counts orders not cancelled</Text>
             </HStack>
             {slots.error ? <ErrorState title="We could not load slots" onRetry={() => slots.refetch()} />
               : slots.isPending ? <VStack padding={2}><Skeleton height={16} /></VStack>
               : slots.data.slots.length === 0 ? <EmptyState title="No delivery slots yet" description="Slots will show up here once they exist." />
               : (
+                <TableScroll columns={slots.data.days.length + 1} label="Slot capacity">
                 <Table density="compact">
                   <TableHeader>
                     <TableRow><TableHeaderCell>Slot</TableHeaderCell>{slots.data.days.map((d) => <TableHeaderCell key={d.key}>{d.label}</TableHeaderCell>)}</TableRow>
@@ -164,6 +186,7 @@ export function DeliveryView() {
                     ))}
                   </TableBody>
                 </Table>
+                </TableScroll>
               )}
             <HStack gap={2} vAlign="center" wrap="wrap" padding={2}>
               <Text type="supporting">Green: under 75%</Text><Text type="supporting">Yellow: 75 to 99%</Text><Text type="supporting">Red: full</Text>
@@ -204,7 +227,7 @@ export function DeliveryView() {
 
   function save() {
     set.mutate({ mode: picked, message: text.trim() || undefined }, {
-      onSuccess: () => { setConfirm(false); setMode(null); setMessage(null); toast('success', `Service mode is now ${picked}.`); },
+      onSuccess: () => { setConfirm(false); setMode(null); setMessage(null); toast('success', picked === current ? 'Message to customers saved.' : `Service mode is now ${picked}.`); },
       onError: (e) => { setConfirm(false); toast('error', e.message); },
     });
   }

@@ -115,7 +115,7 @@ export const freshkartTheme = {
     "--color-syntax-added-marker": "var(--color-syntax-punctuation)",
     "--color-syntax-removed-marker": "var(--color-syntax-punctuation)",
     "--color-background-surface": "light-dark(#ffffff, #222725)",
-    "--color-background-body": "light-dark(#f8faf8, #0e1311)",
+    "--color-background-body": "light-dark(#eef3f0, #0e1311)",
     "--color-background-card": "light-dark(#ffffff, #181d1b)",
     "--color-background-popover": "light-dark(#ffffff, #181d1b)",
     "--color-background-muted": "light-dark(#eef2f0, #181d1b)",
@@ -440,6 +440,25 @@ export const freshkartTheme = {
     "section": {
       "base": {
         "padding": "var(--spacing-3)"
+      }
+    },
+    "side-nav-item": {
+      "base": {},
+      "selected": {
+        "background": "var(--color-accent)",
+        "color": "var(--color-on-accent)"
+      }
+    },
+    "app-shell-sidenav": {
+      "base": {
+        "background": "var(--color-background-surface)",
+        "borderRight": "var(--border-width) solid var(--color-border)"
+      }
+    },
+    "app-shell-header": {
+      "base": {
+        "background": "var(--color-background-surface)",
+        "borderBottom": "var(--border-width) solid var(--color-border)"
       }
     }
   },

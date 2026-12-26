@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { inr, when } from '@/lib/format';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { Avatar } from '@astryxdesign/core/Avatar';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -25,7 +26,7 @@ import { Step, Stepper } from '@astryxdesign/core/Stepper';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { ArrowDownTrayIcon, CheckIcon, PhoneIcon, ReceiptPercentIcon } from '@heroicons/react/20/solid';
+import { ArrowDownTrayIcon, CheckIcon, ClockIcon, MapPinIcon, PhoneIcon, ReceiptPercentIcon, UserIcon } from '@heroicons/react/20/solid';
 import { DataTable } from '@/ui/admin/DataTable';
 import { FilterBar } from '@/ui/admin/FilterBar';
 import { NOT_CONNECTED, NotConnectedNote } from '@/ui/admin/NotConnected';
@@ -47,6 +48,33 @@ const REFUND_STATUS: Record<string, [string, Tone]> = { pending: ['Pending', 'wa
 const DAY = 86_400_000;
 const DATES = [{ value: 'all', label: 'All dates' }, { value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }, { value: '7d', label: 'Last 7 days' }];
 
+// Board urgency: a placed order waiting this long to be confirmed, or any open order this long since it was placed.
+const WAIT_CONFIRM = 10;
+const WAIT_OPEN = 45;
+const OPEN_STEPS = ['placed', 'confirmed', 'packed'];
+const COLUMN_HINT: Record<string, string> = { placed: 'Confirm these next', confirmed: 'Pack next', packed: 'Hand to a rider', out_for_delivery: 'On the way', delivered: 'Completed', cancelled: 'Cancelled' };
+const minutesSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
+const ago = (m: number) => (m < 1 ? 'just now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`);
+const slotDay = (d: string) => {
+  const day = new Date(`${d}T00:00:00`);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((day.getTime() - today.getTime()) / DAY);
+  return diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : day.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+};
+/** Payment as a badge: online paid, cash to collect, or still waiting for the customer to pay. */
+const payBadge = (o: OrderRow): [string, Tone] => {
+  const m = o.payment_method.toUpperCase();
+  switch (o.payment_status) {
+    case 'paid': return [`Paid · ${m}`, 'success'];
+    case 'cod_due': return o.status === 'cancelled' ? ['No payment taken', 'neutral'] : ['Cash on delivery', 'warning'];
+    case 'pending': return ['Awaiting payment', 'danger'];
+    case 'failed': return ['Payment failed', 'danger'];
+    case 'refund_pending': return ['Refund pending', 'warning'];
+    case 'refunded': return ['Refunded', 'neutral'];
+    default: return [m, 'neutral'];
+  }
+};
+
 type Addr = { name?: string; line1?: string; line2?: string; city?: string; pincode?: string; phone?: string };
 const addr = (o: OrderRow) => (o.address && typeof o.address === 'object' && !Array.isArray(o.address) ? (o.address as Addr) : {});
 const itemCount = (o: OrderRow) => o.order_items.reduce((n, i) => n + i.qty, 0);
@@ -62,7 +90,7 @@ function inDate(iso: string, key: string) {
 
 /** Two-line table cell: main value over a supporting line. */
 const Stacked = ({ main, sub, strong }: { main: string; sub: string; strong?: boolean }) => (
-  <VStack gap={0}><Text weight={strong ? 'semibold' : undefined}>{main}</Text><Text type="supporting">{sub}</Text></VStack>
+  <VStack gap={0}><Text weight={strong ? 'semibold' : undefined} maxLines={1}>{main}</Text><Text type="supporting" maxLines={1}>{sub}</Text></VStack>
 );
 
 export function OrdersView() {
@@ -112,7 +140,7 @@ export function OrdersView() {
     { id: 'items', header: 'Items', accessorFn: itemCount, cell: (c) => <Text hasTabularNumbers>{c.getValue()}</Text> },
     { id: 'slot', header: 'Slot', accessorFn: (o) => o.slot_label, cell: ({ row: { original: o } }) => <Stacked main={o.slot_label} sub={o.slot_date} /> },
     { accessorKey: 'total_paise', header: 'Total', cell: (c) => <Text weight="bold" hasTabularNumbers>{inr(c.getValue())}</Text> },
-    { accessorKey: 'payment_method', header: 'Payment', cell: (c) => <Text>{String(c.getValue()).toUpperCase()}</Text> },
+    { accessorKey: 'payment_method', header: 'Payment', cell: ({ row: { original: o } }) => { const [l, t] = payBadge(o); return <StatusBadge tone={t}>{l}</StatusBadge>; } },
     { accessorKey: 'status', header: 'Status', cell: (c) => <StatusBadge tone={TONE[c.getValue()] ?? 'neutral'}>{LABEL[c.getValue()] ?? c.getValue()}</StatusBadge> },
     { id: 'rider', header: 'Rider', accessorFn: (o) => (o.rider_id ? riderName.get(o.rider_id) ?? DASH : 'Unassigned'), cell: (c) => <Text>{c.getValue()}</Text> },
   ], [riderName]);
@@ -121,31 +149,32 @@ export function OrdersView() {
   const tabs = [{ value: 'all', label: 'All', count: counts.all }, ...ORDER_STATUSES.map((s) => ({ value: s, label: LABEL[s], count: counts[s] ?? 0 }))];
 
   return (
-    <VStack gap={2}>
-      <PageHeader title="Orders" subtitle={orders.data ? `${rows.length} of ${all.length} recent orders` : undefined}>
-        <HStack gap={1} wrap="wrap">
-          <SegmentedControl label="Orders view" size="sm" value={view} onChange={(v) => setView(v as 'table' | 'board')}>
+    <VStack gap={3}>
+      <PageHeader title="Orders" subtitle={orders.data ? `${rows.length} of ${all.length} recent orders` : 'Confirm, pack and send out orders'}
+        filters={
+          <VStack gap={1.5}>
+            {view === 'table' && (
+              <TabList value={status} onChange={setStatus} hasDivider>
+                {tabs.map((t) => <Tab key={t.value} value={t.value} label={t.label} endContent={<Badge variant={t.value === 'placed' && t.count > 0 ? 'warning' : 'neutral'} label={String(t.count)} />} />)}
+              </TabList>
+            )}
+            <FilterBar search={search} onSearch={setSearch} placeholder="Search order, customer or phone">
+              <Selector label="Date" isLabelHidden size="sm" options={DATES} value={date} onChange={setDate} />
+              <Selector label="Slot" isLabelHidden size="sm" options={[{ value: 'all', label: 'All slots' }, ...slots]} value={slot} onChange={setSlot} />
+              <Selector label="Payment" isLabelHidden size="sm" options={[{ value: 'all', label: 'All payments' }, ...payments.map((p) => ({ value: p, label: p.toUpperCase() }))]} value={pay} onChange={setPay} />
+            </FilterBar>
+          </VStack>
+        }>
+        <HStack gap={1} wrap="wrap" vAlign="center">
+          <SegmentedControl label="Orders view" value={view} onChange={(v) => setView(v as 'table' | 'board')}>
             <SegmentedControlItem value="table" label="Table" />
             <SegmentedControlItem value="board" label="Board" />
           </SegmentedControl>
-          <Button variant="secondary" size="sm" icon={<Icon icon={ArrowDownTrayIcon} />} label="Export CSV" isDisabled tooltip={NOT_CONNECTED} />
-          <Button variant="secondary" size="sm" icon={<Icon icon={ReceiptPercentIcon} />} label="Print packing slips" isDisabled tooltip={NOT_CONNECTED} />
+          <Button variant="secondary" icon={<Icon icon={ArrowDownTrayIcon} />} label="Export CSV" isDisabled tooltip={NOT_CONNECTED} />
+          <Button variant="secondary" icon={<Icon icon={ReceiptPercentIcon} />} label="Print packing slips" isDisabled tooltip={NOT_CONNECTED} />
         </HStack>
       </PageHeader>
       <NotConnectedNote what="Export and packing slips are" />
-
-      <VStack gap={1.5}>
-        {view === 'table' && (
-          <TabList value={status} onChange={setStatus} hasDivider>
-            {tabs.map((t) => <Tab key={t.value} value={t.value} label={t.label} endContent={<Badge variant="neutral" label={String(t.count)} />} />)}
-          </TabList>
-        )}
-        <FilterBar search={search} onSearch={setSearch} placeholder="Search order, customer or phone">
-          <Selector label="Date" size="sm" options={DATES} value={date} onChange={setDate} />
-          <Selector label="Slot" size="sm" options={[{ value: 'all', label: 'All slots' }, ...slots]} value={slot} onChange={setSlot} />
-          <Selector label="Payment" size="sm" options={[{ value: 'all', label: 'All' }, ...payments.map((p) => ({ value: p, label: p.toUpperCase() }))]} value={pay} onChange={setPay} />
-        </FilterBar>
-      </VStack>
 
       {view === 'table' ? (
         <DataTable columns={columns} data={rows} getRowId={(o) => o.id} loading={orders.isPending}
@@ -169,17 +198,19 @@ function OrdersBoard({ orders, loading, failed, onRetry, riderName, riders, onOp
   if (failed) return <EmptyState title="Could not load orders" description="Check your connection and try again." actions={<Button variant="primary" label="Try again" onClick={onRetry} />} />;
   return (
     <ScrollableArea axis="inline" label="Orders by status">
-      <HStack gap={1.5} vAlign="start">
+      <HStack gap={2} vAlign="start">
         {ORDER_STATUSES.map((s) => {
           const list = orders.filter((o) => o.status === s);
           const limit = shown[s] ?? BOARD_PAGE;
           return (
-            <Card key={s} variant="muted" padding={1.5} width={288}>
+            <Card key={s} variant="gray" padding={1.5} width={288}>
               <VStack gap={1}>
                 <HStack gap={1} vAlign="center" justify="between">
                   <StatusBadge tone={TONE[s] ?? 'neutral'}>{LABEL[s] ?? s}</StatusBadge>
                   <Badge variant="neutral" label={loading ? DASH : String(list.length)} />
                 </HStack>
+                <Text type="supporting">{COLUMN_HINT[s]}</Text>
+                <Divider />
                 {loading
                   ? Array.from({ length: 3 }, (_, i) => <Skeleton key={i} height={72} index={i} />)
                   : list.length === 0
@@ -211,18 +242,55 @@ function BoardCard({ order: o, riderName, riders, onOpen }: { order: OrderRow; r
   const needsRider = next === 'out_for_delivery' && !o.rider_id;
   const awaitingPayment = o.payment_status === 'pending';
   const items = itemCount(o);
+  const a = addr(o);
+  const mins = minutesSince(o.placed_at);
+  // Urgency from placed_at (the orders query has no status-changed time): waiting to be confirmed, or open for long.
+  const late = (o.status === 'placed' && mins >= WAIT_CONFIRM) || (OPEN_STEPS.includes(o.status) && mins >= WAIT_OPEN);
+  const [payLabel, payTone] = payBadge(o);
+  const instant = /instant/i.test(o.slot_label);
   return (
     <ClickableCard label={`Order ${o.public_id}`} padding={1.5} elevation="low" onClick={() => onOpen(o.id)}>
       <VStack gap={1}>
-        <VStack gap={0.5}>
-          <HStack gap={1} justify="between">
-            <Text weight="bold" color="accent" textWrap="nowrap">{o.public_id}</Text>
-            <Text weight="bold" hasTabularNumbers>{inr(o.total_paise)}</Text>
+        <HStack gap={1} justify="between" vAlign="center" wrap="wrap">
+          <Text weight="bold" color="accent" textWrap="nowrap">{o.public_id}</Text>
+          <HStack gap={0.5} vAlign="center">
+            <Icon icon={ClockIcon} size="sm" color={late ? 'warning' : 'secondary'} />
+            <Text type="supporting" weight={late ? 'semibold' : undefined} textWrap="nowrap">{step < 0 || o.status === 'delivered' ? when(o.placed_at) : late ? `Waiting ${ago(mins)}` : mins < 1 ? 'just now' : `${ago(mins)} ago`}</Text>
           </HStack>
-          <Text weight="semibold">{addr(o).name ?? DASH}</Text>
-          <Text type="supporting">{`${o.slot_label} · ${items} ${items === 1 ? 'item' : 'items'} · ${o.payment_method.toUpperCase()}`}</Text>
-          {o.rider_id && <Text type="supporting">{`Rider: ${riderName ?? DASH}`}</Text>}
+        </HStack>
+        {step >= 0 && (
+          // One segment per status with gaps between them; 288px cards are below the label width, so it shows as a bare segmented track.
+          <Stepper label={`Order progress: ${LABEL[o.status]}`} activeStep={o.status === 'delivered' ? STEPS.length : step} density="compact"
+            horizontalOptions={{ minimumStepWidth: 112, collapsedVariant: 'hiddenLabel' }}>
+            {STEPS.map((st, i) => <Step key={st} step={i} label={LABEL[st]} status={late ? 'warning' : undefined} />)}
+          </Stepper>
+        )}
+        <VStack gap={0.5}>
+          <HStack gap={0.5} vAlign="center">
+            <Icon icon={UserIcon} size="sm" color="secondary" />
+            <StackItem size="fill"><Text weight="semibold" maxLines={1}>{a.name ?? DASH}</Text></StackItem>
+          </HStack>
+          {(a.city || a.pincode) && (
+            <HStack gap={0.5} vAlign="center">
+              <Icon icon={MapPinIcon} size="sm" color="secondary" />
+              <StackItem size="fill"><Text type="supporting" maxLines={1}>{[a.line2 || a.line1, a.city, a.pincode].filter(Boolean).join(', ')}</Text></StackItem>
+            </HStack>
+          )}
         </VStack>
+        <HStack gap={0.5} wrap="wrap" vAlign="center">
+          <StatusBadge tone={instant ? 'info' : 'neutral'}>{instant ? 'Instant' : `${o.slot_label} · ${slotDay(o.slot_date)}`}</StatusBadge>
+          <StatusBadge tone={payTone}>{payLabel}</StatusBadge>
+        </HStack>
+        <HStack gap={1} justify="between" vAlign="center" wrap="wrap">
+          <Text type="supporting">{`${items} ${items === 1 ? 'item' : 'items'}`}</Text>
+          <Text type="large" weight="bold" hasTabularNumbers>{inr(o.total_paise)}</Text>
+        </HStack>
+        {o.rider_id && (
+          <HStack gap={1} vAlign="center">
+            <Avatar name={riderName ?? 'Rider'} size={20} tooltip={false} />
+            <StackItem size="fill"><Text type="supporting" maxLines={1}>{`${riderName ?? DASH}${o.status === 'out_for_delivery' ? ' · on the way' : ''}`}</Text></StackItem>
+          </HStack>
+        )}
         {next && canEdit && (
           <VStack gap={1}>
             {needsRider && (

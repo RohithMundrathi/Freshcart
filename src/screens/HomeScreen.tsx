@@ -62,6 +62,7 @@ export default function HomeScreen() {
   const loading = status === 'loading';
   const raining = ui.raining;
   const closed = ui.closed;
+  const serviceMessage = ui.serviceMessage;
   const first = user.profile.name.split(' ')[0];
 
   const popular = feed.popular;
@@ -141,12 +142,12 @@ export default function HomeScreen() {
           <View style={{ paddingHorizontal: gutter, paddingTop: space.s2 }}>
             {raining ? (
               <ServiceBanner
-                mode="rain" title={`Raining in ${SERVICE.rain.area}`} message="Deliveries are running a little slower."
+                mode="rain" title={`Raining in ${SERVICE.rain.area}`} message={serviceMessage ?? 'Deliveries are running a little slower.'}
                 meta={`+₹${SERVICE.rain.fee} rain fee · ${SERVICE.rain.eta}`} action="Details" onPress={() => router.push(ROUTES.rainMode)}
               />
             ) : (
               <ServiceBanner
-                mode="closed" message={`Pre-order now for ${SERVICE.closed.firstSlot.toLowerCase()}.`}
+                mode="closed" message={serviceMessage ?? `Pre-order now for ${SERVICE.closed.firstSlot.toLowerCase()}.`}
                 meta={`Opens in ${Math.floor(mins / 60)}h ${mins % 60}m`} action="Pre-order" onPress={() => router.push(ROUTES.shopClosed)}
               />
             )}

@@ -2,11 +2,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { CheckIcon } from '@heroicons/react/24/outline';
+import { BanknotesIcon, CheckIcon, CurrencyRupeeIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -47,14 +48,14 @@ export function FeesCard({ fees, canEdit }: { fees: Fees; canEdit: boolean }) {
       {/* Astryx has no Form component: the native <form> owns submit (same as the signup credit card). */}
       <form onSubmit={submit} noValidate aria-label="Fees">
         <VStack gap={1.5}>
-          <Heading level={2}>Fees</Heading>
+          <HStack gap={1} vAlign="center"><Icon icon={BanknotesIcon} /><Heading level={2}>Fees</Heading></HStack>
           <Text type="supporting">
             Now: {inr(fees.delivery_fee_paise)} delivery, free above {inr(fees.free_above_paise)}, {fees.handling_fee_paise ? `${inr(fees.handling_fee_paise)} platform fee` : 'no platform fee'}, {inr(fees.rain_fee_paise)} rain fee.
           </Text>
           <Grid columns={{ minWidth: 180, max: 2 }} gap={1.5}>
             {FIELDS.map((f) => (
               <Controller key={f.name} name={f.name} control={control} render={({ field }) => (
-                <TextInput label={f.label} inputMode="numeric" value={String(field.value ?? '')} onChange={(x) => field.onChange(x)} isDisabled={!canEdit}
+                <TextInput label={f.label} startIcon={CurrencyRupeeIcon} inputMode="numeric" value={String(field.value ?? '')} onChange={(x) => field.onChange(x)} isDisabled={!canEdit}
                   description={f.hint} status={fieldError(errors[f.name]?.message)} />
               )} />
             ))}

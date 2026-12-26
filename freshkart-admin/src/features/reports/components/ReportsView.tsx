@@ -14,7 +14,7 @@ import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { ArrowDownTrayIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, ChartBarIcon, CubeIcon, CurrencyRupeeIcon, ExclamationTriangleIcon, XCircleIcon } from '@heroicons/react/24/outline';
 import { inr } from '@/lib/format';
 import { BarChart } from '@/ui/admin/BarChart';
 import { KpiTile } from '@/ui/admin/KpiTile';
@@ -47,22 +47,22 @@ export function ReportsView() {
       </PageHeader>
 
       {error ? (
-        <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load the report" description="Check your connection and try again." actions={<Button label="Try again" onClick={() => refetch()} />} />
+        <Card><EmptyState icon={<Icon icon={ExclamationTriangleIcon} color="warning" />} title="We could not load the report" description="Check your connection and try again." actions={<Button variant="primary" label="Try again" onClick={() => refetch()} />} /></Card>
       ) : (
         <VStack gap={3}>
           {data?.capped && <Banner status="warning" title={`Showing the latest ${ORDER_CAP.toLocaleString('en-IN')} orders in this range. Pick a shorter range for exact totals.`} />}
-          <Grid columns={{ minWidth: 200, max: 4 }} gap={1.5}>
-            <KpiTile loading={isPending} label="Revenue" value={inr(data?.revenue ?? 0)} hint="Cancelled orders excluded" />
-            <KpiTile loading={isPending} label="Orders" value={String(data?.orders ?? 0)} hint={range === '1' ? 'Today so far' : `Last ${current.label.toLowerCase()}`} />
-            <KpiTile loading={isPending} label="Average order value" value={data?.aov == null ? '–' : inr(data.aov)} />
-            <KpiTile loading={isPending} label="Cancelled" value={data?.total ? `${((data.cancelled / data.total) * 100).toFixed(1)}%` : '–'} hint={data ? `${data.cancelled} of ${data.total} orders` : undefined} />
+          <Grid columns={{ minWidth: 150, max: 4 }} gap={2}>
+            <KpiTile loading={isPending} icon={CurrencyRupeeIcon} label="Revenue" value={inr(data?.revenue ?? 0)} hint="Cancelled orders excluded" />
+            <KpiTile loading={isPending} icon={CubeIcon} label="Orders" value={String(data?.orders ?? 0)} hint={range === '1' ? 'Today so far' : `Last ${current.label.toLowerCase()}`} />
+            <KpiTile loading={isPending} icon={ChartBarIcon} label="Average order value" value={data?.aov == null ? '–' : inr(data.aov)} />
+            <KpiTile loading={isPending} icon={XCircleIcon} tone={data?.cancelled ? 'warning' : 'neutral'} label="Cancelled" value={data?.total ? `${((data.cancelled / data.total) * 100).toFixed(1)}%` : '–'} hint={data ? `${data.cancelled} of ${data.total} orders` : undefined} />
           </Grid>
 
           <Card>
             <VStack gap={2}>
               <Heading level={2}>{chartTitle}</Heading>
               {isPending ? <Skeleton height={160} />
-                : !data.orders ? <Text type="supporting" justify="center" display="block">No orders in this range.</Text>
+                : !data.orders ? <EmptyState title="No orders in this range" description="Pick a longer range to see revenue." />
                 : <BarChart label={chartTitle} data={data.buckets} format={inr} />}
             </VStack>
           </Card>
@@ -72,7 +72,7 @@ export function ReportsView() {
               <VStack gap={1.5}>
                 <Heading level={2}>Sales by category</Heading>
                 {isPending ? <VStack gap={1}>{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} height={16} index={i} />)}</VStack>
-                  : !data.categories.length ? <Text type="supporting" justify="center" display="block">No category sales in this range.</Text>
+                  : !data.categories.length ? <EmptyState title="No category sales in this range" description="Sales by category show here once orders come in." />
                   : data.categories.map((c) => (
                     <ProgressBar key={c.name} label={c.name} value={c.value} max={topCat} hasValueLabel formatValueLabel={(v) => inr(v)} />
                   ))}

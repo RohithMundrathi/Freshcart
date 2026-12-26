@@ -194,7 +194,7 @@
     --color-syntax-added-marker: var(--color-syntax-punctuation);
     --color-syntax-removed-marker: var(--color-syntax-punctuation);
     --color-background-surface: light-dark(#ffffff, #222725);
-    --color-background-body: light-dark(#f8faf8, #0e1311);
+    --color-background-body: light-dark(#eef3f0, #0e1311);
     --color-background-card: light-dark(#ffffff, #181d1b);
     --color-background-popover: light-dark(#ffffff, #181d1b);
     --color-background-muted: light-dark(#eef2f0, #181d1b);
@@ -534,6 +534,21 @@
 
   .astryx-section {
     --astryx-section-padding: var(--spacing-3);
+  }
+
+  .astryx-side-nav-item[data-selected="selected"] {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .astryx-app-shell-sidenav {
+    background: var(--color-background-surface);
+    border-right: var(--border-width) solid var(--color-border);
+  }
+
+  .astryx-app-shell-header {
+    background: var(--color-background-surface);
+    border-bottom: var(--border-width) solid var(--color-border);
   }
 
   .astryx-text[data-color="primary"] { color: var(--color-text-primary); }

@@ -54,6 +54,7 @@ export function useUI() {
   return useMemo(() => ({
     themeMode: ui.themeMode,
     service: ui.service,
+    serviceMessage: ui.serviceMessage,
     instant: ui.instant,
     store: ui.store,
     toasts: ui.toasts,

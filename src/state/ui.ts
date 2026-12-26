@@ -22,6 +22,8 @@ interface UIState {
   /** 'system' follows the OS; 'light' / 'dark' is a manual override. */
   themeMode: ThemeMode;
   service: ServiceMode;
+  /** Staff message for the rain / closed banner (service_status.message), or null to use the built-in copy. */
+  serviceMessage: string | null;
   /** Instant delivery window from the server (minutes), or null when it is off or there is no server. */
   instant: { min: number; max: number } | null;
   /** Store hours and the first slot from the server (null in mock mode): the delivery time turns to next-day after the last order. */
@@ -39,6 +41,7 @@ interface UIState {
   bumpCatalog: () => void;
   setThemeMode: (mode: ThemeMode) => void;
   setService: (service: ServiceMode) => void;
+  setServiceMessage: (message: string | null) => void;
   setInstant: (instant: { min: number; max: number } | null) => void;
   setHours: (hours: StoreHours | null) => void;
   setStore: (store: { lat: number; lng: number } | null) => void;
@@ -55,6 +58,7 @@ let toastSeq = 0;
 export const useUIStore = create<UIState>((set, get) => ({
   themeMode: 'system',
   service: 'normal',
+  serviceMessage: null,
   instant: null,
   hours: null,
   store: null,
@@ -68,6 +72,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   setService: (service) => set({ service }),
   setInstant: (instant) => set({ instant }),
   setHours: (hours) => set({ hours }),
+  setServiceMessage: (serviceMessage) => set({ serviceMessage }),
   setStore: (store) => set({ store }),
   showToast: (toast) => {
     const id = ++toastSeq;

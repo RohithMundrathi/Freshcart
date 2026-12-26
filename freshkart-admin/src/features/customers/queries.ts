@@ -31,7 +31,13 @@ export const useCustomers = () =>
     queryKey: ['customers'],
     queryFn: async () => {
       const db = createClient();
-      const p = await db.from('profiles').select('user_id, name, phone, email, created_at', { count: 'exact' }).order('created_at', { ascending: false }).limit(CUSTOMER_LIMIT);
+      // Every account has a profile, delivery partners included: leave out anyone with a rider record.
+      const r = await db.from('riders').select('user_id').not('user_id', 'is', null);
+      if (r.error) throw r.error;
+      const riderIds = r.data.map((x) => x.user_id as string);
+      let pq = db.from('profiles').select('user_id, name, phone, email, created_at', { count: 'exact' });
+      if (riderIds.length) pq = pq.not('user_id', 'in', `(${riderIds.join(',')})`);
+      const p = await pq.order('created_at', { ascending: false }).limit(CUSTOMER_LIMIT);
       if (p.error) throw p.error;
       const ids = p.data.map((x) => x.user_id);
       const o = ids.length

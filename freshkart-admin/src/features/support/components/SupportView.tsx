@@ -19,7 +19,7 @@ import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { VStack } from '@astryxdesign/core/VStack';
-import { ExclamationTriangleIcon, PaperAirplaneIcon } from '@heroicons/react/20/solid';
+import { ChatBubbleLeftRightIcon, ExclamationTriangleIcon, PaperAirplaneIcon } from '@heroicons/react/20/solid';
 import { inr, when } from '@/lib/format';
 import { useRealtimeInvalidate } from '@/lib/realtime';
 import { FilterBar } from '@/ui/admin/FilterBar';
@@ -107,9 +107,9 @@ export function SupportView() {
             {q.isPending ? (
               <VStack gap={1}>{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} height={56} index={i} />)}</VStack>
             ) : q.error ? (
-              <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load conversations" description="Check your connection and try again." actions={<Button label="Try again" onClick={() => q.refetch()} />} />
+              <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load conversations" description="Check your connection and try again." actions={<Button variant="primary" label="Try again" onClick={() => q.refetch()} />} />
             ) : list.length === 0 ? (
-              <EmptyState title="No conversations" description={term ? 'Nothing matches this search.' : filter === 'waiting' ? 'Nobody is waiting for a person right now.' : 'No conversations match this filter.'} />
+              <EmptyState icon={<Icon icon={ChatBubbleLeftRightIcon} color="secondary" />} title="No conversations" description={term ? 'Nothing matches this search.' : filter === 'waiting' ? 'Nobody is waiting for a person right now.' : 'No conversations match this filter.'} />
             ) : (
               <ScrollableArea axis="block" label="Conversations" height="65dvh">
                 <VStack as="ol" aria-label="Conversations" gap={1}>
@@ -142,7 +142,7 @@ export function SupportView() {
         </Card>
         {sel
           ? <Conversation key={sel.id} thread={sel} onClose={() => closeAndNext(sel.id)} />
-          : <StackItem size="fill"><Card><EmptyState title="Pick a conversation" description="Choose a customer on the left to read and reply." /></Card></StackItem>}
+          : <StackItem size="fill"><Card><EmptyState icon={<Icon icon={ChatBubbleLeftRightIcon} color="secondary" />} title="Pick a conversation" description="Choose a customer from the list to read and reply." /></Card></StackItem>}
       </HStack>
     </VStack>
   );
@@ -181,7 +181,7 @@ function Conversation({ thread, onClose }: { thread: SupportThread; onClose: () 
             {c.isPending ? (
               <VStack gap={1}>{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={40} index={i} />)}</VStack>
             ) : c.error ? (
-              <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load this conversation" description="Check your connection and try again." actions={<Button label="Try again" onClick={() => c.refetch()} />} />
+              <EmptyState icon={<Icon icon={ExclamationTriangleIcon} />} title="We could not load this conversation" description="Check your connection and try again." actions={<Button variant="primary" label="Try again" onClick={() => c.refetch()} />} />
             ) : (
               <ScrollableArea axis="block" label="Messages" height="45dvh">
               <VStack as="ol" aria-label="Messages" gap={1}>
@@ -237,7 +237,7 @@ function Conversation({ thread, onClose }: { thread: SupportThread; onClose: () 
             ) : (
               <VStack gap={1}>
                 <HStack hAlign="between" wrap="wrap" gap={1}>
-                  <Text weight="bold">{o.public_id}</Text>
+                  <Text weight="bold" color="accent">{o.public_id}</Text>
                   <Text>{`${ORDER_STATUS[o.status] ?? o.status} · ${payLabel(o.status, o.payment_status)}`}</Text>
                 </HStack>
                 {o.order_items.map((i, n) => <Text key={n} type="supporting">{`${i.name} × ${i.qty} · ${inr(i.price_paise * i.qty)}`}</Text>)}
@@ -246,7 +246,7 @@ function Conversation({ thread, onClose }: { thread: SupportThread; onClose: () 
                   <Text weight="bold" hasTabularNumbers>{inr(o.total_paise)}</Text>
                 </HStack>
                 {o.wallet_paise ? <Text type="supporting">{`${inr(o.wallet_paise)} paid from the wallet`}</Text> : null}
-                <Button variant="secondary" href={`/orders?q=${encodeURIComponent(o.public_id)}&open=${o.id}`} label="Open in Orders" />
+                <Button variant="secondary" href={`/orders/?q=${encodeURIComponent(o.public_id)}&open=${o.id}`} label="Open in Orders" />
               </VStack>
             )}
           </VStack>
