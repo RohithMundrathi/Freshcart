@@ -14,8 +14,8 @@ const tables = (extra: Record<string, any[]> = {}): Record<string, any[]> => ({
   orders: [order()], riders: [{ id: 'r1', name: 'Suresh Kumar' }], support_threads: [], support_messages: [],
   wallet_transactions: [{ user_id: USER_ID, amount_paise: 5500 }, { user_id: OTHER, amount_paise: 9900 }], coupons_public: [], ...extra,
 });
-const send = async (body: Record<string, unknown>, t = tables(), userId = USER_ID) => {
-  const res = await handler(post(body), testDeps(fakeDb(t).db, { now: NOW, userId }));
+const send = async (body: Record<string, unknown>, t = tables(), userId = USER_ID, rpcs: Parameters<typeof fakeDb>[1] = {}) => {
+  const res = await handler(post(body), testDeps(fakeDb(t, rpcs).db, { now: NOW, userId }));
   return { status: res.status, out: await res.json(), t };
 };
 const botSays = async (message: string, t = tables(), extra: Record<string, unknown> = {}) => {
@@ -139,12 +139,13 @@ Deno.test('asking for a fast reply: told the team is busy, even while waiting fo
   assertEquals([r.out.status, t.support_threads[0].status], ['waiting', 'waiting']);
 });
 
-Deno.test('rate limit: the 21st message in a minute is refused', async () => {
-  const recent = Array.from({ length: RATE_LIMIT }, () => ({ user_id: USER_ID, sender: 'user', created_at: '2026-12-14T05:29:30.000Z' }));
-  const r = await send({ message: 'hi' }, tables({ support_messages: recent }));
+Deno.test('rate limit: a message past the per-minute counter is refused and nothing is saved', async () => {
+  let args: Record<string, unknown> = {};
+  const t = tables();
+  const r = await send({ message: 'hi' }, t, USER_ID, { take_rate_token: (a) => { args = a; return false; } });
   assertEquals([r.status, r.out.code], [429, 'RATE_LIMITED']);
-  const old = recent.map((m) => ({ ...m, created_at: '2026-12-14T05:28:00.000Z' }));
-  assertEquals((await send({ message: 'hi' }, tables({ support_messages: old }))).status, 200);
+  assertEquals([args.p_key, args.p_max], [`support:${USER_ID}`, RATE_LIMIT]);
+  assertEquals((t.support_messages ?? []).length, 0);
 });
 
 Deno.test('the client cannot choose the sender or reach someone else’s order or thread', async () => {

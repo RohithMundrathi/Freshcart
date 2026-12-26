@@ -2,9 +2,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { CheckIcon } from '@heroicons/react/24/outline';
+import { CalendarDaysIcon, ChatBubbleBottomCenterTextIcon, CheckIcon, CurrencyRupeeIcon, ReceiptPercentIcon, TruckIcon, UsersIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import type { ISODateString } from '@astryxdesign/core/Calendar';
+import { Badge } from '@astryxdesign/core/Badge';
 import { Card } from '@astryxdesign/core/Card';
 import { DateInput } from '@astryxdesign/core/DateInput';
 import { Grid } from '@astryxdesign/core/Grid';
@@ -12,20 +13,28 @@ import { Heading } from '@astryxdesign/core/Heading';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { InputGroup, InputGroupText } from '@astryxdesign/core/InputGroup';
-import { Selector } from '@astryxdesign/core/Selector';
+import { SelectableCard } from '@astryxdesign/core/SelectableCard';
+import { StackItem } from '@astryxdesign/core/Stack';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { inr } from '@/lib/format';
 import { useToast } from '@/ui/admin/Providers';
+import { FormSection } from '@/ui/admin/FormSection';
 import { SidePanel } from '@/ui/admin/SidePanel';
 import { useCouponAction, type CouponFields } from '../mutations';
 import type { CouponRow } from '../queries';
 
 // Mirrors the admin-coupons Edge Function (COUPON_LIMITS); the server re-checks all of it.
 const LIMITS = { pctMax: 90, flatMaxRupees: 1000, capMaxRupees: 1000, minMaxRupees: 10_000 } as const;
-const TYPES = [['pct', '% off'], ['flat', 'Flat ₹ off'], ['delivery', 'Free delivery']] as const;
+const TYPES = [
+  { value: 'pct', label: 'Percent off', hint: 'e.g. 20% up to ₹100', icon: ReceiptPercentIcon },
+  { value: 'flat', label: 'Flat amount', hint: 'e.g. ₹50 off', icon: CurrencyRupeeIcon },
+  { value: 'delivery', label: 'Free delivery', hint: 'Waives the delivery fee', icon: TruckIcon },
+] as const;
+const TITLE_MAX = 40;
+const DETAIL_MAX = 120;
 type CouponType = CouponFields['type'];
 
 const whole = (s: string) => /^\d+$/.test(s.trim());
@@ -34,8 +43,8 @@ const blank = (s: string) => s.trim() === '';
 
 const schema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,20}$/, 'Use 3 to 20 letters or digits, no spaces.'),
-  title: z.string().trim().min(2, 'Enter a title.').max(40, 'Keep the title under 40 characters.'),
-  detail: z.string().trim().min(2, 'Enter the detail line.').max(120, 'Keep the detail under 120 characters.'),
+  title: z.string().trim().min(2, 'Enter a title.').max(TITLE_MAX, `Keep the title under ${TITLE_MAX} characters.`),
+  detail: z.string().trim().min(2, 'Enter the detail line.').max(DETAIL_MAX, `Keep the detail under ${DETAIL_MAX} characters.`),
   type: z.enum(['pct', 'flat', 'delivery']),
   value: z.string(),
   cap: z.string(),
@@ -102,6 +111,8 @@ const Rupees = ({ label, value, onChange, error, description }: { label: string;
   </InputGroup>
 );
 
+const counter = (s: string, max: number) => `${s.trim().length}/${max}`;
+
 /** New coupon (coupon = null) or edit one. The code can't change once created. */
 export function CouponForm({ coupon, onClose }: { coupon: CouponRow | null; onClose: () => void }) {
   const toast = useToast();
@@ -109,8 +120,9 @@ export function CouponForm({ coupon, onClose }: { coupon: CouponRow | null; onCl
   const isNew = !coupon;
   const { control, handleSubmit, watch, formState: { errors } } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: fromRow(coupon) });
   const v = watch();
+  const code = v.code.trim().toUpperCase() || 'CODE';
   const preview = cardText({
-    code: v.code.trim().toUpperCase(), type: v.type,
+    code, type: v.type,
     value: whole(v.value) ? (v.type === 'flat' ? num(v.value) * 100 : num(v.value)) : 0,
     cap_paise: whole(v.cap) ? num(v.cap) * 100 : null, min_paise: whole(v.min) ? num(v.min) * 100 : 0,
   });
@@ -121,75 +133,117 @@ export function CouponForm({ coupon, onClose }: { coupon: CouponRow | null; onCl
       onError: (e) => toast('error', e.message),
     });
   });
+  const title = isNew ? 'New coupon' : `Edit ${coupon.code}`;
 
   return (
-    <SidePanel open title={isNew ? 'New coupon' : `Edit ${coupon.code}`} onClose={onClose} footer={
-      <HStack gap={1.5} width="100%">
-        <Button variant="secondary" label="Cancel" onClick={onClose} />
-        <Button type="submit" form="coupon-form" variant="primary" width="100%" icon={<Icon icon={CheckIcon} />} label={isNew ? 'Create coupon' : 'Save changes'} isLoading={save.isPending} />
-      </HStack>
-    }>
+    <SidePanel open isForm width={560} icon={ReceiptPercentIcon} title={title}
+      subtitle={isNew ? 'Set the discount, who can use it and when.' : 'Changes reach customers as soon as you save.'}
+      onClose={onClose} footer={
+        <HStack gap={1.5} width="100%" vAlign="center" wrap="wrap">
+          <StackItem size="fill">
+            <Controller name="active" control={control} render={({ field }) => (
+              <Switch label={field.value ? 'Live' : 'Paused'} description={field.value ? 'Customers can use it' : 'Saved, hidden from customers'} value={field.value} onChange={(x) => field.onChange(x)} />
+            )} />
+          </StackItem>
+          <Button variant="secondary" label="Cancel" onClick={onClose} />
+          <Button type="submit" form="coupon-form" variant="primary" icon={<Icon icon={CheckIcon} />} label={isNew ? 'Create coupon' : 'Save changes'} isLoading={save.isPending} />
+        </HStack>
+      }>
       {/* Astryx has no Form component: the native <form> owns submit; the footer button points at it by id. */}
-      <form id="coupon-form" onSubmit={submit} noValidate aria-label={isNew ? 'New coupon' : `Edit ${coupon.code}`}>
-        <VStack gap={1.5}>
-          <Card variant="green" aria-label="Customer card preview">
-            <VStack gap={0.5}>
+      <form id="coupon-form" onSubmit={submit} noValidate aria-label={title}>
+        <VStack gap={4}>
+          {/* What the customer's app shows, updated as you type. */}
+          <Card variant="green" elevation="low" aria-label="Customer card preview">
+            <VStack gap={1}>
+              <HStack gap={1} vAlign="center" hAlign="between" wrap="wrap">
+                <Text type="label" color="secondary">Customer preview</Text>
+                <HStack gap={0.5}>
+                  {v.first_order_only && <Badge variant="info" label="First order" />}
+                  <Badge variant={v.active ? 'success' : 'neutral'} label={v.active ? 'Live' : 'Paused'} />
+                </HStack>
+              </HStack>
               <Heading level={3}>{preview.headline}</Heading>
-              <Text weight="bold">{v.code.trim().toUpperCase() || 'CODE'}</Text>
-              {Number(v.min) > 0 && <Text type="supporting">Below {inr(num(v.min) * 100)}: “Add ₹… more to avail this offer”</Text>}
+              <HStack gap={1} vAlign="center" wrap="wrap">
+                <Card padding={1}><Text weight="bold" hasTabularNumbers>{code}</Text></Card>
+                {v.title.trim() && <Text weight="semibold">{v.title.trim()}</Text>}
+              </HStack>
               <Text>{preview.terms}</Text>
+              {whole(v.min) && num(v.min) > 0 && <Text type="supporting">{`Below ${inr(num(v.min) * 100)} the app says “Add ₹… more to avail this offer”.`}</Text>}
             </VStack>
           </Card>
-          <Controller name="code" control={control} render={({ field }) => (
-            <TextInput label="Code" value={field.value} onChange={(x) => field.onChange(x.toUpperCase())} isReadOnly={!isNew} placeholder="e.g. FRESH20"
-              description={isNew ? 'Letters and digits only. It can’t be changed later.' : 'The code can’t be changed. Pause it and create a new one instead.'} status={fieldError(errors.code?.message)} />
-          )} />
-          <Controller name="type" control={control} render={({ field }) => (
-            <Selector label="Coupon type" value={field.value} onChange={field.onChange} options={TYPES.map(([value, label]) => ({ value, label }))} />
-          )} />
-          <Grid columns={{ minWidth: 160, max: 2 }} gap={1.5}>
-            {v.type === 'pct' && <Controller name="value" control={control} render={({ field }) => (
-              <InputGroup label="Percent off" status={fieldError(errors.value?.message)}>
-                <TextInput label="Percent off" isLabelHidden inputMode="numeric" value={field.value} onChange={(x) => field.onChange(x)} />
-                <InputGroupText>%</InputGroupText>
-              </InputGroup>
-            )} />}
-            {v.type === 'pct' && <Controller name="cap" control={control} render={({ field }) => (
-              <Rupees label="Max discount" value={field.value} onChange={field.onChange} error={errors.cap?.message} description="Empty means no cap" />
-            )} />}
-            {v.type === 'flat' && <Controller name="value" control={control} render={({ field }) => (
-              <Rupees label="Amount off" value={field.value} onChange={field.onChange} error={errors.value?.message} />
-            )} />}
-            <Controller name="min" control={control} render={({ field }) => (
-              <Rupees label="Min order" value={field.value} onChange={field.onChange} error={errors.min?.message} description="0 means any order" />
+
+          <FormSection title="Discount" description="What the customer gets." icon={ReceiptPercentIcon}>
+            <Controller name="code" control={control} render={({ field }) => (
+              <TextInput label="Code" value={field.value} onChange={(x) => field.onChange(x.toUpperCase())} isReadOnly={!isNew} placeholder="e.g. FRESH20"
+                description={isNew ? 'Letters and digits only. It can’t be changed later.' : 'The code can’t be changed. Pause it and create a new one instead.'} status={fieldError(errors.code?.message)} />
             )} />
-          </Grid>
-          <Controller name="title" control={control} render={({ field }) => (
-            <TextInput label="Title" value={field.value} onChange={(x) => field.onChange(x)} placeholder="e.g. 20% off up to ₹100" status={fieldError(errors.title?.message)} />
-          )} />
-          <Controller name="detail" control={control} render={({ field }) => (
-            <TextInput label="Detail" value={field.value} onChange={(x) => field.onChange(x)} placeholder="e.g. On orders above ₹199" status={fieldError(errors.detail?.message)} />
-          )} />
-          <Grid columns={{ minWidth: 160, max: 2 }} gap={1.5}>
-            <Controller name="max_uses" control={control} render={({ field }) => (
-              <TextInput label="Total uses" inputMode="numeric" value={field.value} onChange={(x) => field.onChange(x)} description="Empty means no limit" status={fieldError(errors.max_uses?.message)} />
+            <Controller name="type" control={control} render={({ field }) => (
+              <Grid columns={{ minWidth: 140, max: 3 }} gap={1} role="radiogroup" aria-label="Coupon type">
+                {TYPES.map((t) => (
+                  <SelectableCard key={t.value} label={t.label} isSelected={field.value === t.value} onChange={(on) => on && field.onChange(t.value)} padding={2}>
+                    <VStack gap={0.5}>
+                      <Icon icon={t.icon} color={field.value === t.value ? 'accent' : 'secondary'} />
+                      <Text weight="semibold">{t.label}</Text>
+                      <Text type="supporting">{t.hint}</Text>
+                    </VStack>
+                  </SelectableCard>
+                ))}
+              </Grid>
             )} />
-            <Controller name="per_user_limit" control={control} render={({ field }) => (
-              <TextInput label="Uses per customer" inputMode="numeric" value={field.value} onChange={(x) => field.onChange(x)} description="Empty means no limit" status={fieldError(errors.per_user_limit?.message)} />
+            <Grid columns={{ minWidth: 160, max: 2 }} gap={1.5}>
+              {v.type === 'pct' && <Controller name="value" control={control} render={({ field }) => (
+                <InputGroup label="Percent off" description={`1 to ${LIMITS.pctMax}`} status={fieldError(errors.value?.message)}>
+                  <TextInput label="Percent off" isLabelHidden inputMode="numeric" value={field.value} onChange={(x) => field.onChange(x)} />
+                  <InputGroupText>%</InputGroupText>
+                </InputGroup>
+              )} />}
+              {v.type === 'pct' && <Controller name="cap" control={control} render={({ field }) => (
+                <Rupees label="Max discount" value={field.value} onChange={field.onChange} error={errors.cap?.message} description="Empty means no cap" />
+              )} />}
+              {v.type === 'flat' && <Controller name="value" control={control} render={({ field }) => (
+                <Rupees label="Amount off" value={field.value} onChange={field.onChange} error={errors.value?.message} description={`Up to ₹${LIMITS.flatMaxRupees.toLocaleString('en-IN')}`} />
+              )} />}
+              <Controller name="min" control={control} render={({ field }) => (
+                <Rupees label="Min order" value={field.value} onChange={field.onChange} error={errors.min?.message} description="0 means any order" />
+              )} />
+            </Grid>
+          </FormSection>
+
+          <FormSection title="What customers see" description="Shown on the offers list and at checkout." icon={ChatBubbleBottomCenterTextIcon}>
+            <Controller name="title" control={control} render={({ field }) => (
+              <TextInput label="Title" value={field.value} onChange={(x) => field.onChange(x)} placeholder="e.g. 20% off up to ₹100"
+                description={counter(field.value, TITLE_MAX)} status={fieldError(errors.title?.message)} />
             )} />
-            <Controller name="starts" control={control} render={({ field }) => (
-              <DateInput label="Starts" value={(field.value || undefined) as ISODateString | undefined} onChange={(x) => field.onChange(x ?? '')} hasClear isOptional status={fieldError(errors.starts?.message)} />
+            <Controller name="detail" control={control} render={({ field }) => (
+              <TextInput label="Detail" value={field.value} onChange={(x) => field.onChange(x)} placeholder="e.g. On orders above ₹199"
+                description={counter(field.value, DETAIL_MAX)} status={fieldError(errors.detail?.message)} />
             )} />
-            <Controller name="ends" control={control} render={({ field }) => (
-              <DateInput label="Ends" value={(field.value || undefined) as ISODateString | undefined} onChange={(x) => field.onChange(x ?? '')} hasClear isOptional description="Last day it works (IST)" status={fieldError(errors.ends?.message)} />
+          </FormSection>
+
+          <FormSection title="Who can use it" description="Limit how often it can be redeemed." icon={UsersIcon}>
+            <Grid columns={{ minWidth: 160, max: 2 }} gap={1.5}>
+              <Controller name="max_uses" control={control} render={({ field }) => (
+                <TextInput label="Total uses" inputMode="numeric" value={field.value} onChange={(x) => field.onChange(x)} placeholder="No limit" status={fieldError(errors.max_uses?.message)} />
+              )} />
+              <Controller name="per_user_limit" control={control} render={({ field }) => (
+                <TextInput label="Uses per customer" inputMode="numeric" value={field.value} onChange={(x) => field.onChange(x)} placeholder="No limit" status={fieldError(errors.per_user_limit?.message)} />
+              )} />
+            </Grid>
+            <Controller name="first_order_only" control={control} render={({ field }) => (
+              <Switch label="First order only" description="Only customers who haven’t ordered yet" value={field.value} onChange={(x) => field.onChange(x)} labelPosition="start" labelSpacing="spread" width="100%" />
             )} />
-          </Grid>
-          <Controller name="first_order_only" control={control} render={({ field }) => (
-            <Switch label="First order only" value={field.value} onChange={(x) => field.onChange(x)} labelPosition="start" labelSpacing="spread" />
-          )} />
-          <Controller name="active" control={control} render={({ field }) => (
-            <Switch label="Live" description="Off saves it paused; customers don’t see it" value={field.value} onChange={(x) => field.onChange(x)} labelPosition="start" labelSpacing="spread" />
-          )} />
+          </FormSection>
+
+          <FormSection title="Schedule" description="Whole days in IST. Leave empty to run until you pause it." icon={CalendarDaysIcon}>
+            <Grid columns={{ minWidth: 160, max: 2 }} gap={1.5}>
+              <Controller name="starts" control={control} render={({ field }) => (
+                <DateInput label="Starts" value={(field.value || undefined) as ISODateString | undefined} onChange={(x) => field.onChange(x ?? '')} hasClear isOptional status={fieldError(errors.starts?.message)} />
+              )} />
+              <Controller name="ends" control={control} render={({ field }) => (
+                <DateInput label="Ends" value={(field.value || undefined) as ISODateString | undefined} onChange={(x) => field.onChange(x ?? '')} hasClear isOptional description="Last day it works" status={fieldError(errors.ends?.message)} />
+              )} />
+            </Grid>
+          </FormSection>
         </VStack>
       </form>
     </SidePanel>

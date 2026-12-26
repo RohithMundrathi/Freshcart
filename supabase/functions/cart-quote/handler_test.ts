@@ -49,3 +49,11 @@ Deno.test('cart-quote validates input', async () => {
   const res = await handler(post({ coupon_code: 'x'.repeat(40) }), testDeps(fakeDb(tables()).db));
   assertEquals([res.status, (await res.json()).code], [400, 'VALIDATION']);
 });
+
+Deno.test('cart-quote limits unknown coupon codes (guessing) but not a code that works', async () => {
+  const limited = fakeDb(tables(), { take_rate_token: () => false });
+  assertEquals((await handler(post({ coupon_code: 'GUESS1' }), testDeps(limited.db))).status, 429);
+  const ok = fakeDb(tables(), { take_rate_token: () => false });
+  assertEquals((await handler(post({ coupon_code: 'FRESH30' }), testDeps(ok.db))).status, 200);
+  assertEquals(ok.rpcCalls.filter((c) => c.name === 'take_rate_token').length, 0);
+});

@@ -11,6 +11,7 @@ import { useOrdersSync } from '../src/hooks/useOrdersSync';
 import { useServiceStatus } from '../src/hooks/useServiceStatus';
 import { registerDevMenu } from '../src/dev/devMenu';
 import { useCartStore, useHydrated, useUserStore, useWishlistStore } from '../src/state';
+import { CaptchaHost } from '../src/components/CaptchaHost';
 import { ToastHost } from '../src/components/ToastHost';
 import { FIGTREE_FONTS, ThemeProvider, useTheme } from '../src/theme';
 // Registers the background location task at app start; the OS can wake the app for it with no screen open.
@@ -21,9 +22,12 @@ SplashScreen.preventAutoHideAsync();
 function ThemedStack() {
   const { colors } = useTheme();
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade_from_bottom' }}>
-      <Stack.Screen name="index" options={{ animation: 'fade' }} />
-      <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+    // slide_from_right is the platform push, and the only animation iOS lets the edge-swipe (from anywhere on screen) go back with.
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', fullScreenGestureEnabled: true }}>
+      <Stack.Screen name="index" options={{ animation: 'fade', gestureEnabled: false }} />
+      <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false }} />
+      {/* The order is placed: going back would return to a checkout that no longer exists. */}
+      <Stack.Screen name="order-placed" options={{ gestureEnabled: false }} />
     </Stack>
   );
 }
@@ -53,6 +57,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <ThemedStack />
           <ToastHost />
+          <CaptchaHost />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

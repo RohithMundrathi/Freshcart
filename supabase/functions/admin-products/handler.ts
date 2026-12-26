@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 // What the mobile app can draw: ArtName, Tint and Unit in src/models/types.ts. Keep in step with them.
 export const ARTS = ['tomato', 'potato', 'onion', 'carrot', 'cucumber', 'spinach', 'chilli', 'cauliflower', 'capsicum', 'broccoli',
@@ -58,6 +59,7 @@ const failed = (what: string) => new HttpError(500, 'UPDATE_FAILED', `We couldnâ
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.products,
   run: async ({ admin, body }) => {
     if (body.action === 'create') {
       if (body.price_paise > body.mrp_paise) throw new HttpError(400, 'PRICE_ABOVE_MRP', 'The price canâ€™t be above the MRP.');

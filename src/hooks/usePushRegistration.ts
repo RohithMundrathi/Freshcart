@@ -8,6 +8,15 @@ import { supabase } from '../api/supabase';
 import { useUserStore } from '../state';
 
 /**
+ * Ends this phone's push registration, so no account's notifications reach it while nobody is signed in. Clearing
+ * profiles.push_token alone is not enough: that write can fail at sign-out, and a session that expires on its own can't
+ * make it. A new sign-in registers again (usePushRegistration). Never throws.
+ */
+export async function releasePushRegistration() {
+  try { await Notifications.unregisterForNotificationsAsync(); } catch { /* no push in this build */ }
+}
+
+/**
  * Registers this phone for push once the person is signed in and has allowed notifications: gets the Expo push token and
  * saves it on their profile (send-push reads `profiles.push_token`). Re-checks when the app comes back to the foreground,
  * so allowing notifications in Settings later still registers. Mount once.

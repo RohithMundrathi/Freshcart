@@ -4,6 +4,8 @@ import { api } from '../api/client';
 import { supabase } from '../api/supabase';
 import { ROUTES } from '../navigation/routes';
 import { stopTracking } from '../services/riderTracking';
+import { clearDestinationCache } from './useDestination';
+import { releasePushRegistration } from './usePushRegistration';
 import { useUserStore } from '../state';
 
 /**
@@ -36,6 +38,9 @@ export function useAuthSync() {
       }
       logout();
       stopTracking().catch(() => undefined);
+      // Device data of the account that left: its push registration and its delivery coordinates.
+      releasePushRegistration();
+      clearDestinationCache().catch(() => undefined);
       if (event === 'SIGNED_OUT' && navReady.current) router.replace(ROUTES.login);
     });
     return () => data.subscription.unsubscribe();

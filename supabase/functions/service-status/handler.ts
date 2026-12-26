@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { handle } from '../_shared/http.ts';
 import { setServiceMode } from '../_shared/service.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 const schema = z.object({
   mode: z.enum(['normal', 'rain', 'closed'], { errorMap: () => ({ message: 'Choose normal, rain or closed.' }) }),
@@ -16,6 +17,7 @@ const schema = z.object({
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.offers,
   run: async ({ admin, user, body, deps }) => {
     const out = await setServiceMode(admin, { mode: body.mode, message: body.message, now: deps.now(), source: 'admin' });
     if (body.suggestion_id) {

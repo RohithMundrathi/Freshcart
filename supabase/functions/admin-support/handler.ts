@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 const thread_id = z.string({ required_error: 'Pick a conversation.' }).uuid('That conversation isn’t valid.');
 const schema = z.discriminatedUnion('action', [
@@ -16,6 +17,7 @@ const schema = z.discriminatedUnion('action', [
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.support,
   run: async ({ admin, user, body, deps }) => {
     const { data: t } = await admin.from('support_threads').select('id, user_id, status, assigned_to').eq('id', body.thread_id).maybeSingle();
     if (!t) throw new HttpError(404, 'THREAD_NOT_FOUND', 'We couldn’t find that conversation. Refresh the inbox.');

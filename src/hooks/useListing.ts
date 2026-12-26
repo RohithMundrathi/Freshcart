@@ -44,5 +44,8 @@ export function useListing(q: string, filters: Filters) {
     return () => { live = false; };
   }, []));
 
-  return { items, failed, reload };
+  /** Pull-to-refresh: re-check without a Skeleton. */
+  const refresh = useCallback(() => api.catalog.products(toQuery(args.current.filters, args.current.q)).then((r) => { setItems(r); setFailed(false); }, () => undefined), []);
+
+  return { items, failed, reload, refresh };
 }

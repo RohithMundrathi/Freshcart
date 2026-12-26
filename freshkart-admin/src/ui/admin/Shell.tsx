@@ -3,19 +3,23 @@ import { AppShell } from '@astryxdesign/core/AppShell';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
+import { CommandPalette } from '@astryxdesign/core/CommandPalette';
+import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
+import { Kbd } from '@astryxdesign/core/Kbd';
 import { HStack } from '@astryxdesign/core/HStack';
 import { SideNav, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import { Text } from '@astryxdesign/core/Text';
 import { useToast } from '@astryxdesign/core/Toast';
 import { TopNav, TopNavHeading } from '@astryxdesign/core/TopNav';
+import { createStaticSource } from '@astryxdesign/core/Typeahead';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
-  ArrowRightStartOnRectangleIcon, BellAlertIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ClockIcon, CubeIcon, CurrencyRupeeIcon, HomeIcon, MoonIcon, ReceiptPercentIcon,
+  ArrowRightStartOnRectangleIcon, BellAlertIcon, ChartBarIcon, ChartPieIcon, MagnifyingGlassIcon, SignalIcon, ChatBubbleLeftRightIcon, ClockIcon, CubeIcon, CurrencyRupeeIcon, HomeIcon, MoonIcon, ReceiptPercentIcon,
   ShieldCheckIcon, Squares2X2Icon, SunIcon, TagIcon, TruckIcon, UsersIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import type { ComponentType, ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { useNavStatus } from '@/features/nav/queries';
 import { newOrderMessage, useDesktopAlerts, useNewOrderAlerts, useTitleCount } from '@/features/orders/alerts';
 import { GROUPS, type SectionKey } from '@/features/registry';
@@ -26,7 +30,7 @@ import { useCan } from './RoleProvider';
 import { useTheme } from './ThemeRoot';
 
 const ICON: Record<SectionKey, ComponentType<{ className?: string }>> = {
-  dashboard: HomeIcon, reports: ChartBarIcon, orders: CubeIcon, riders: TruckIcon, refunds: CurrencyRupeeIcon, support: ChatBubbleLeftRightIcon, products: TagIcon,
+  dashboard: HomeIcon, reports: ChartBarIcon, insights: ChartPieIcon, operations: SignalIcon, orders: CubeIcon, riders: TruckIcon, refunds: CurrencyRupeeIcon, support: ChatBubbleLeftRightIcon, products: TagIcon,
   inventory: Squares2X2Icon, customers: UsersIcon, offers: ReceiptPercentIcon, delivery: ClockIcon, team: ShieldCheckIcon,
 };
 const MODE = { normal: ['Store open', 'success'], rain: ['Rain mode', 'info'], closed: ['Store closed', 'neutral'] } as const;
@@ -55,10 +59,21 @@ export function Shell({ email, role, children }: { email: string; role: Role; ch
   // Only what this role can open. The server re-checks every page; this just keeps the nav honest.
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((s) => canOpen(role, s.key)) })).filter((g) => g.items.length > 0);
   const dark = theme === 'dark';
+  // Ctrl+K / Cmd+K: jump to any section this role can open.
+  const [jump, setJump] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setJump((o) => !o); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const sections = useMemo(() => createStaticSource(
+    groups.flatMap((g) => g.items.map((s) => ({ id: s.key, label: s.label, auxiliaryData: { group: g.label } }))),
+    { keywords: (i) => [i.auxiliaryData.group] },
+  ), [role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <AppShell
-      variant="wash"
+      variant="elevated"
       contentPadding={5}
       topNav={
         <TopNav
@@ -66,13 +81,19 @@ export function Shell({ email, role, children }: { email: string; role: Role; ch
           heading={<TopNavHeading logo={<ProduceArt art="basket" tint="green" size={32} label="FreshKart" />} heading="FreshKart" subheading="Admin" headingHref="/dashboard/" as={Link} />}
           endContent={
             <HStack gap={1} vAlign="center">
+              <Button variant="secondary" size="sm" label="Jump to" icon={<MagnifyingGlassIcon width={16} height={16} />} endContent={<Kbd keys="mod+k" />} onClick={() => setJump(true)} />
               {seesOrders && desktop.permission === 'default' && (
                 <Button variant="ghost" isIconOnly label="Enable desktop alerts" icon={<BellAlertIcon width={18} height={18} />} onClick={desktop.enable} />
               )}
-              <Button variant="ghost" isIconOnly label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-                icon={dark ? <SunIcon width={18} height={18} /> : <MoonIcon width={18} height={18} />} onClick={toggle} />
-              <Avatar name={email} size="sm" tooltip={`${email} · ${ROLE_LABEL[role]}`} />
-              <Button variant="ghost" isIconOnly label="Sign out" icon={<ArrowRightStartOnRectangleIcon width={18} height={18} />} onClick={signOut} />
+              <DropdownMenu hasChevron={false} alignment="end" menuWidth={240}
+                button={{ variant: 'ghost', isIconOnly: true, label: `Account: ${email}`, icon: <Avatar name={email} size="sm" /> }}
+                items={[
+                  { type: 'section', title: `${email} · ${ROLE_LABEL[role]}`, items: [
+                    { label: dark ? 'Light theme' : 'Dark theme', icon: dark ? <SunIcon width={16} height={16} /> : <MoonIcon width={16} height={16} />, onClick: toggle },
+                  ] },
+                  { type: 'divider' },
+                  { label: 'Sign out', icon: <ArrowRightStartOnRectangleIcon width={16} height={16} />, onClick: signOut, variant: 'destructive' },
+                ]} />
             </HStack>
           }
         />
@@ -102,6 +123,8 @@ export function Shell({ email, role, children }: { email: string; role: Role; ch
       }
     >
       {children}
+      <CommandPalette isOpen={jump} onOpenChange={setJump} label="Jump to a section" searchSource={sections} value={path.split('/')[1]}
+        emptySearchText="No section matches" onValueChange={(key) => { setJump(false); router.push(`/${key}`); }} />
     </AppShell>
   );
 }

@@ -161,7 +161,7 @@ export default function RateOrderScreen() {
               {lines.map((l) => (
                 <View key={l.id} style={{ gap: space.s1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1_5 }}>
-                    {l.product ? <ProduceArt art={l.product.art} tint={l.product.tint} size={SPEC.thumb} style={{ borderRadius: radius.sm }} /> : null}
+                    {l.product ? <ProduceArt art={l.product.art} tint={l.product.tint} image={l.product.images?.[0]} size={SPEC.thumb} style={{ borderRadius: radius.sm }} /> : null}
                     <Text variant="bodySm" style={{ flex: 1, fontFamily: FONT_FAMILY['600'] }} numberOfLines={1}>{RATE.line(l.name, l.qty)}</Text>
                   </View>
                   <StarsWithFace

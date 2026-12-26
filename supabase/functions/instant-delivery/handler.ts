@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 const minutes = (what: string) =>
   z.number({ required_error: `Enter the ${what} minutes.`, invalid_type_error: `Enter the ${what} minutes.` })
@@ -19,6 +20,7 @@ const schema = z.object({
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.offers,
   run: async ({ admin, body, deps }) => {
     const next = { instant_enabled: body.enabled, instant_min_minutes: body.min_minutes, instant_max_minutes: body.max_minutes };
     const { error } = await admin.from('service_status').update({ ...next, updated_at: deps.now().toISOString() }).eq('id', true);

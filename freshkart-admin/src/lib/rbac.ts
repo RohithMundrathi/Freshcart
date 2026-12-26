@@ -33,12 +33,12 @@ export const accessLabel = (a: Access) =>
 const access = (role: Role, p: Permission) => PERMISSIONS.find((x) => x.key === p)!.access[role];
 /** Can open the screen that belongs to this permission. */
 export const canView = (role: Role, p: Permission) => access(role, p) !== 'none';
-/** Can change things (write buttons). Refund ceilings count as write access; the amount limit is enforced where refunds are approved. */
+/** Can change things (write buttons). Refund ceilings count as write access. The Edge Functions enforce the same table (`_shared/staff.ts`, and the refund ceiling in `refund-item`) from `app_metadata.app_role`; keep the two in step. */
 export const canEdit = (role: Role, p: Permission) => { const a = access(role, p); return a === 'full' || typeof a === 'object'; };
 
 // Customers are not a row in the table: whoever can see orders can see the people who placed them.
 const SECTION_PERMISSION: Record<SectionKey, Permission | null> = {
-  dashboard: null, reports: 'reports', orders: 'orders', riders: 'orders', refunds: 'refunds', support: 'support', products: 'products', inventory: 'stock',
+  dashboard: null, reports: 'reports', insights: 'reports', operations: 'orders', orders: 'orders', riders: 'orders', refunds: 'refunds', support: 'support', products: 'products', inventory: 'stock',
   customers: 'orders', offers: 'offers', delivery: 'offers', team: 'team',
 };
 export const canOpen = (role: Role, section: SectionKey) => { const p = SECTION_PERMISSION[section]; return p === null || canView(role, p); };
@@ -49,7 +49,7 @@ export const canOpen = (role: Role, section: SectionKey) => { const p = SECTION_
  * fallback once every account carries app_role. Anything else (customers, riders) returns null: not staff.
  */
 export function roleFromClaims(claims: Record<string, any> | null | undefined): Role | null {
-  const r = claims?.app_role;
+  const r = claims?.app_role ?? claims?.app_metadata?.app_role; // top-level once an access token hook issues it; app_metadata (set server-side) until then
   if (typeof r === 'string' && (ROLES as readonly string[]).includes(r)) return r as Role;
   return claims?.app_metadata?.role === 'admin' ? 'super_admin' : null;
 }

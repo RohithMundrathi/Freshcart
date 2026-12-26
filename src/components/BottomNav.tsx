@@ -56,7 +56,7 @@ function NavTab({ item, active, badge, onPress }: { item: NavItem; active: boole
       <Animated.View
         style={[{ width: size.touchMin + space.s1, height: space.s4, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' }, pill]}
       >
-        <Icon name={item.icon} size={ICON_SIZE.nav} strokeWidth={active ? ICON_STROKE.active : ICON_STROKE.rest} color={active ? 'brandInk' : 'inkSubtle'} />
+        <Icon name={item.icon} size={ICON_SIZE.nav} strokeWidth={active ? ICON_STROKE.active : ICON_STROKE.rest} color={active ? 'brandInk' : 'inkSubtle'} duo={active} />
         {badge > 0 && (
           <View
             style={{

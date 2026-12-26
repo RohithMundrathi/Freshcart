@@ -78,3 +78,20 @@ Deno.test('Razorpay refusing marks the refund failed and returns 502 (nothing mo
   assertEquals([res.status, (await res.json()).code], [502, 'PAYMENT_PROVIDER']);
   assertEquals([t.order_item_refunds[0].status, t.notifications.length], ['failed', 0]);
 });
+
+Deno.test('a timeout or 5xx leaves the refund pending, so a retry cannot refund twice', async () => {
+  const { fetch } = fakeFetch({}, 500);
+  const { db, t } = setup('original');
+  const res = await handler(post(body()), testDeps(db, { role: 'admin', fetch }));
+  assertEquals([res.status, (await res.json()).code, t.order_item_refunds[0].status], [502, 'PAYMENT_PROVIDER', 'pending']);
+});
+
+Deno.test('a role with a refund ceiling cannot refund above it, and a role without the permission is refused', async () => {
+  const t = { order_item_refunds: [row('wallet')], order_items: [{ id: ITEM, price_paise: 4000 }] };
+  const { db, rpcCalls } = (() => { const d = fakeDb(t, { refund_order_item_tx: () => row('wallet') }); return d; })();
+  const over = await handler(post(body({ qty: 6 })), testDeps(db, { role: 'admin', staffRole: 'support' })); // 24000 > 20000
+  assertEquals([over.status, (await over.json()).code, rpcCalls.length], [403, 'REFUND_LIMIT', 0]);
+  assertEquals((await handler(post(body({ qty: 5 })), testDeps(db, { role: 'admin', staffRole: 'support' }))).status, 200); // 20000
+  assertEquals((await handler(post(body({ qty: 6 })), testDeps(db, { role: 'admin', staffRole: 'finance' }))).status, 200);
+  assertEquals((await handler(post(body()), testDeps(db, { role: 'admin', staffRole: 'inventory' }))).status, 403);
+});

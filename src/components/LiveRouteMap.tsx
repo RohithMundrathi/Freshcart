@@ -1,6 +1,6 @@
 import { shortestTurn } from '../models/geo';
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useTheme } from '../theme';
 import { TRACKING } from '../data/tracking';
@@ -29,6 +29,11 @@ export interface LiveRouteMapProps {
   /** Used by the schematic fallback, 0 (shop) to 1 (your door). */
   progress: number;
   label: string;
+  /** Compact map in a screen: tapping it calls this (open the full-screen map); the map itself doesn't pan then, so the page scrolls. */
+  onPress?: () => void;
+  pressLabel?: string;
+  /** Fill the parent (the full-screen map) instead of the fixed card height. */
+  fill?: boolean;
 }
 
 type Pose = LatLng & { heading: number | null };
@@ -59,8 +64,8 @@ function useGlide(target: Pose | null, reduced: boolean): Pose | null {
 
 /** Real map (MapLibre + OpenFreeMap) with the store, the delivery address and (once out for delivery) the rider; the camera fits whatever is known. */
 export function LiveRouteMap(props: LiveRouteMapProps) {
-  const { position, destination, origin, waiting, stale, now, progress, label } = props;
-  const { colors, space, radius, shadow } = useTheme();
+  const { position, destination, origin, waiting, stale, now, progress, label, onPress, pressLabel, fill } = props;
+  const { colors, space, radius, shadow, size } = useTheme();
   const reduced = useReducedMotion();
   const camera = useRef<any>(null);
   const [failed, setFailed] = useState(false);
@@ -106,8 +111,8 @@ export function LiveRouteMap(props: LiveRouteMapProps) {
   };
 
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ height: SPEC.h, backgroundColor: colors.surfaceSunken, overflow: 'hidden' }}>
-      <Map style={{ flex: 1 }} mapStyle={SPEC.style} attribution logo onDidFailLoadingMap={() => setFailed(true)}>
+    <View accessible={!onPress} accessibilityRole="image" accessibilityLabel={label} style={[{ backgroundColor: colors.surfaceSunken, overflow: 'hidden' }, fill ? { flex: 1 } : { height: SPEC.h }]}>
+      <Map style={{ flex: 1 }} mapStyle={SPEC.style} attribution logo onDidFailLoadingMap={() => setFailed(true)} dragPan={!onPress} touchZoom={!onPress} touchRotate={false} touchPitch={false}>
         <Camera ref={camera} initialViewState={pts[0] ? { center: [pts[0].lng, pts[0].lat], zoom: SPEC.followZoom } : undefined} />
         {origin ? <Marker id="store" lngLat={[origin.lng, origin.lat]}>{pin('store', 'brand')}</Marker> : null}
         {destination ? <Marker id="home" lngLat={[destination.lng, destination.lat]}>{pin('home', 'ink')}</Marker> : null}
@@ -116,6 +121,13 @@ export function LiveRouteMap(props: LiveRouteMapProps) {
       <View pointerEvents="none" style={{ position: 'absolute', left: space.s1_5, top: space.s1_5 }}>
         <Badge raised>{caption}</Badge>
       </View>
+      {onPress ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={pressLabel ?? label} onPress={onPress} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+          <View style={[{ position: 'absolute', right: space.s1_5, top: space.s1_5, width: size.controlHSm, height: size.controlHSm, borderRadius: radius.full, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, shadow.md]}>
+            <Icon name="expand" size={18} strokeWidth={2.2} color="ink" />
+          </View>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

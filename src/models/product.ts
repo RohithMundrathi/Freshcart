@@ -15,7 +15,17 @@ export const formatINR = (n: number): string => {
 export const discountPct = (p: Pick<Product, 'price' | 'mrp'>): number =>
   p.mrp && p.mrp > p.price ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0;
 
+/** Most of one product an order may hold; the server refuses more (MAX_LINE_QTY in supabase/functions/_shared/pricing.ts). */
+export const MAX_LINE_QTY = 20;
+
 export const unitLabel = (p: Pick<Product, 'unit'>): string => UNIT_LABEL[p.unit] || p.unit;
+
+/** The quantity one tap adds: the pack ("5 kg") if set, else the unit with a count ("1 kg", "500 g", "1 bunch"). */
+export const packLabel = (p: Pick<Product, 'unit' | 'pack'>): string => {
+  if (p.pack) return p.pack;
+  const u = unitLabel(p);
+  return /^\d/.test(u) ? u : `1 ${u}`;
+};
 
 export type StockState = 'out' | 'low' | 'in';
 export const stockState = (p: Pick<Product, 'stock'>): StockState => (p.stock <= 0 ? 'out' : p.stock <= 8 ? 'low' : 'in');

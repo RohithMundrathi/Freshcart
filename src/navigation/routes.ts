@@ -16,6 +16,10 @@ export const ROUTES = {
   checkout: '/cart',
   /** The cart with the address picker open. */
   checkoutAddress: { pathname: '/cart', params: { focus: 'address' } } as const,
+  /** Add a delivery address; `detect` starts "use my location" as soon as it opens. */
+  addAddress: (detect?: boolean) => ({ pathname: '/address-new', params: detect ? { detect: '1' } : {} }) as const,
+  /** Edit a saved address (the same screen, filled in, with the map on its saved pin). */
+  editAddress: (id: string) => ({ pathname: '/address-new', params: { id } }) as const,
   /** Coupon list opened from the cart's Savings corner. */
   coupons: '/coupons',
   /** The Categories tab with a search, category, sort or the filter sheet preselected. */
@@ -40,8 +44,8 @@ export const ROUTES = {
 
 /** Tab order for the bottom nav. `id` matches the route file name inside app/(tabs). */
 export const TABS: { id: 'home' | 'categories' | 'cart' | 'orders' | 'profile'; label: string; icon: IconName }[] = [
-  { id: 'home', label: 'Home', icon: 'home' },
-  { id: 'categories', label: 'Categories', icon: 'grid' },
+  { id: 'home', label: 'Home', icon: 'basket' },
+  { id: 'categories', label: 'Categories', icon: 'category' },
   { id: 'cart', label: 'Cart', icon: 'cart' },
   { id: 'orders', label: 'Orders', icon: 'receipt' },
   { id: 'profile', label: 'Profile', icon: 'user' },

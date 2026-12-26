@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Share, View } from 'react-native';
+import { Pressable, ScrollView, Share, View, type RefreshControlProps } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
@@ -17,8 +17,9 @@ import { Skeleton } from '../components/Skeleton';
 import { Text } from '../components/Text';
 import { DETAILS } from '../data/details';
 import { useDeliveryEta } from '../hooks/useDeliveryEta';
+import { usePullRefresh } from '../hooks/usePullRefresh';
 import { useProduct } from '../hooks/useProduct';
-import { discountPct, formatINR, stockState, stockText, unitLabel } from '../models/product';
+import { discountPct, formatINR, MAX_LINE_QTY, stockState, stockText, unitLabel } from '../models/product';
 import type { Product } from '../models/types';
 import { ROUTES } from '../navigation/routes';
 import { api } from '../api/client';
@@ -34,7 +35,8 @@ const STOCK_COLOR: Record<'in' | 'low' | 'out', ColorName> = { in: 'brandStrong'
 /** Product details: hero carousel, price and savings, stock, origin, quality promise, rating summary with tap-to-rate, related shelf and a sticky buy footer. */
 export default function ProductDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { status, product, related, histogram, reload } = useProduct(id ?? '');
+  const { status, product, related, histogram, reload, refresh } = useProduct(id ?? '');
+  const refreshControl = usePullRefresh(refresh);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, space } = useTheme();
@@ -55,7 +57,7 @@ export default function ProductDetailsScreen() {
       </View>
     );
   }
-  return <Details key={product.id} p={product} related={related} histogram={histogram} onBack={back} />;
+  return <Details key={product.id} p={product} related={related} histogram={histogram} onBack={back} refreshControl={refreshControl} />;
 }
 
 function Loading({ onBack }: { onBack: () => void }) {
@@ -100,7 +102,7 @@ function InfoCard({ icon, tone, label, value }: { icon: IconName; tone: 'brand' 
   );
 }
 
-function Details({ p, related, histogram, onBack }: { p: Product; related: Product[]; histogram: number[]; onBack: () => void }) {
+function Details({ p, related, histogram, onBack, refreshControl }: { p: Product; related: Product[]; histogram: number[]; onBack: () => void; refreshControl: React.ReactElement<RefreshControlProps> }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, space, radius } = useTheme();
@@ -119,7 +121,9 @@ function Details({ p, related, histogram, onBack }: { p: Product; related: Produ
   const stock = stockState(p);
   const wished = wish.has(p.id);
   const unit = unitLabel(p);
-  const slides = [
+  const slides = p.images?.length
+    ? p.images.map((image, i) => ({ art: p.art, tint: p.tint, image, label: i === 0 ? p.name : DETAILS.slideNames.photo(p.name, i + 1) }))
+    : [
     { art: p.art, tint: p.tint, label: p.name },
     { art: p.art, tint: 'neutral' as const, label: DETAILS.slideNames.closeUp(p.name) },
     { art: 'basket' as const, tint: p.tint, label: DETAILS.slideNames.crate },
@@ -138,7 +142,7 @@ function Details({ p, related, histogram, onBack }: { p: Product; related: Produ
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + space.s1, paddingBottom: space.s3 }}>
+      <ScrollView refreshControl={refreshControl} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + space.s1, paddingBottom: space.s3 }}>
         <View style={side}>
           <View
             style={{ position: 'absolute', top: 0, left: gutter + insets.left + space.s1, right: gutter + insets.right + space.s1, zIndex: 2, flexDirection: 'row', justifyContent: 'space-between' }}
@@ -271,7 +275,7 @@ function Details({ p, related, histogram, onBack }: { p: Product; related: Produ
           paddingLeft: gutter + insets.left, paddingRight: gutter + insets.right, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border,
         }}
       >
-        <QuantityStepper value={qty} onChange={setQty} min={1} max={Math.max(1, p.stock)} size="lg" variant="outline" label={`${p.name} quantity`} />
+        <QuantityStepper value={qty} onChange={setQty} min={1} max={Math.max(1, Math.min(p.stock, MAX_LINE_QTY))} size="lg" variant="outline" label={`${p.name} quantity`} />
         <Button variant="secondary" tight style={{ flex: 1 }} disabled={stock === 'out'} onPress={addToCart}>{inCart ? DETAILS.update : DETAILS.addToCart}</Button>
         <Button tight style={{ flex: 1 }} disabled={stock === 'out'} onPress={buyNow}>{DETAILS.buyNow}</Button>
       </View>

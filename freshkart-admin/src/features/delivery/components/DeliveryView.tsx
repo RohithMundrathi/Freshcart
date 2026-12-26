@@ -33,6 +33,7 @@ import { useSetInstantDelivery, useSetServiceMode, type ServiceMode } from '../m
 import { FeesCard } from './FeesCard';
 import { StoreHoursCard } from './StoreHoursCard';
 import { useFees, useInstantDelivery, useServiceStatus, useSlotLoad, type InstantSettings } from '../queries';
+import { CardTitle } from '@/ui/admin/CardTitle';
 
 type IconColor = ComponentProps<typeof Icon>['color'];
 const MODES: { id: ServiceMode; title: string; body: string; icon: typeof CheckIcon; tone: IconColor }[] = [
@@ -74,7 +75,7 @@ function InstantDeliveryCard({ current, canEdit }: { current: InstantSettings; c
     <Card>
       <form onSubmit={submit} noValidate aria-label="Instant delivery">
         <VStack gap={1.5}>
-          <HStack gap={1} vAlign="center"><Icon icon={BoltIcon} /><Heading level={2}>Instant delivery</Heading></HStack>
+          <CardTitle icon={BoltIcon}>Instant delivery</CardTitle>
           <Controller name="enabled" control={control} render={({ field }) => (
             <Switch label="Offer instant delivery" description="Shown first at checkout while the shop takes same-day orders" value={!!field.value}
               onChange={(on) => field.onChange(on)} isDisabled={!canEdit} labelPosition="start" labelSpacing="spread" width="100%" />
@@ -148,7 +149,7 @@ export function DeliveryView() {
 
       <Card>
         <VStack gap={2}>
-          <HStack gap={1} vAlign="center"><Icon icon={SignalIcon} /><Heading level={2}>Service mode</Heading></HStack>
+          <CardTitle icon={SignalIcon}>Service mode</CardTitle>
           {status.isPending ? <Skeleton height={160} /> : (
             <RadioList label="Service mode" isLabelHidden value={picked} onChange={(v) => setMode(v as ServiceMode)} isDisabled={!canEdit}>
               {MODES.map((m) => (
@@ -165,7 +166,7 @@ export function DeliveryView() {
         <Card padding={0}>
           <VStack>
             <HStack gap={1} vAlign="center" hAlign="between" wrap="wrap" padding={2}>
-              <HStack gap={1} vAlign="center"><Icon icon={CalendarDaysIcon} /><Heading level={2}>Slot capacity · booked / max orders</Heading></HStack>
+              <CardTitle icon={CalendarDaysIcon}>Slot capacity · booked / max orders</CardTitle>
               <Text type="supporting">Counts orders not cancelled</Text>
             </HStack>
             {slots.error ? <ErrorState title="We could not load slots" onRetry={() => slots.refetch()} />
@@ -201,7 +202,7 @@ export function DeliveryView() {
             : <InstantDeliveryCard key={JSON.stringify(instant.data)} current={instant.data} canEdit={canEdit} />}
           <Card>
             <VStack gap={1.5}>
-              <HStack gap={1} vAlign="center"><Icon icon={CloudIcon} /><Heading level={2}>Rain mode settings</Heading></HStack>
+              <CardTitle icon={CloudIcon}>Rain mode settings</CardTitle>
               <Grid columns={{ minWidth: 140, max: 2 }} gap={1.5}>
                 <DisabledField label="ETA shown" value={s?.rain_eta ?? ''} />
                 <DisabledField label="Area affected" value={s?.rain_area ?? ''} />

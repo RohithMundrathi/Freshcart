@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { checkCoupon, computeQuote, inr, type CartLine, type CouponRule, type CouponUsage, type PriceSettings } from './pricing.ts';
+import { checkCoupon, computeQuote, inr, MAX_LINE_QTY, type CartLine, type CouponRule, type CouponUsage, type PriceSettings } from './pricing.ts';
 
 const settings: PriceSettings = { delivery_fee_paise: 2500, free_above_paise: 29900, handling_fee_paise: 500, rain_fee_paise: 2000 };
 const now = new Date('2026-12-14T05:30:00Z');
@@ -127,4 +127,13 @@ Deno.test('rain fee is charged even when delivery is free', () => {
 Deno.test('free-delivery coupon below the line: no fee and nothing more to add', () => {
   const q = quote([line({ qty: 1, price_paise: 5000 })], coupon({ code: 'FREEDEL', type: 'delivery', value: 0, min_paise: 0 }), 'normal', 'FREEDEL');
   assertEquals([q.delivery_paise, q.amount_to_free_delivery_paise, q.discount_paise], [0, 0, 0]);
+});
+
+Deno.test('more than MAX_LINE_QTY of one product is warned about and left out of the totals', () => {
+  const q = computeQuote({
+    lines: [line({ qty: MAX_LINE_QTY }), line({ product_id: 'onion', name: 'Onion', qty: MAX_LINE_QTY + 1, stock: 500 }), line({ product_id: 'rice', name: 'Rice', qty: 60, stock: 40 })],
+    coupon: null, settings, mode: 'normal', now,
+  });
+  assertEquals(q.warnings.map((w) => [w.name, w.code, w.available_qty]), [['Onion', 'QTY_LIMIT', MAX_LINE_QTY], ['Rice', 'QTY_LIMIT', MAX_LINE_QTY]]);
+  assertEquals(q.lines.map((l) => l.available), [true, false, false]);
 });

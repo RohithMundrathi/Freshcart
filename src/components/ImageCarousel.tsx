@@ -9,7 +9,7 @@ import { ProduceArt } from './ProduceArt';
 /** Slide height ÷ width from the web spec (square-ish hero). */
 const SPEC = { aspect: 1 } as const;
 
-export interface CarouselSlide { art: ArtName; tint?: Tint; label: string }
+export interface CarouselSlide { art: ArtName; tint?: Tint; label: string; image?: string }
 
 export interface ImageCarouselProps {
   slides: CarouselSlide[];
@@ -44,7 +44,7 @@ export function ImageCarousel({ slides, onIndex }: ImageCarouselProps) {
             getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })} onMomentumScrollEnd={settle}
             renderItem={({ item }) => (
               <View style={{ width, height: '100%' }}>
-                <ProduceArt art={item.art} tint={item.tint} label={item.label} style={{ width: '100%', height: '100%', borderRadius: 0 }} />
+                <ProduceArt art={item.art} tint={item.tint} image={item.image} label={item.label} style={{ width: '100%', height: '100%', borderRadius: 0 }} />
               </View>
             )}
           />

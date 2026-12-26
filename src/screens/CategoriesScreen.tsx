@@ -14,6 +14,7 @@ import { SortDropdown } from '../components/SortDropdown';
 import { Text } from '../components/Text';
 import { LISTING, itemCount } from '../data/listing';
 import { useCategories } from '../hooks/useCategories';
+import { usePullRefresh } from '../hooks/usePullRefresh';
 import { useListing } from '../hooks/useListing';
 import { DEFAULT_FILTERS, PRICE_MAX, countFilters, toQuery, type Filters } from '../models/filters';
 import { queryProducts } from '../models/product';
@@ -45,7 +46,8 @@ export default function CategoriesScreen() {
   const [searched, setSearched] = useState('');
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [sheet, setSheet] = useState(false);
-  const { items, failed, reload } = useListing(searched, filters);
+  const { items, failed, reload, refresh } = useListing(searched, filters);
+  const refreshControl = usePullRefresh(refresh);
 
   // Home and other screens open this tab with a search, category, sort or the filter sheet; apply once, then clear the params.
   useEffect(() => {
@@ -95,12 +97,13 @@ export default function CategoriesScreen() {
           <SearchBar value={q} onChange={setQ} onFilter={() => setSheet(true)} filterCount={badge} />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...chipRail, paddingTop: space.s1_5 }}>
-          <Chip active={filters.category === 'all'} onPress={() => patch({ category: 'all' })}>All</Chip>
-          {categories.map((c) => <Chip key={c.id} active={filters.category === c.id} onPress={() => patch({ category: c.id })}>{c.label}</Chip>)}
+          <Chip icon="category" active={filters.category === 'all'} onPress={() => patch({ category: 'all' })}>All</Chip>
+          {categories.map((c) => <Chip key={c.id} art={c} active={filters.category === c.id} onPress={() => patch({ category: c.id })}>{c.label}</Chip>)}
         </ScrollView>
       </View>
 
       <FlatList
+        refreshControl={refreshControl}
         data={data}
         keyExtractor={(r) => r.id}
         numColumns={2}

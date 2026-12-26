@@ -36,12 +36,12 @@ export function useWishlist() {
 }
 
 export function useUser() {
-  const { loggedIn, onboarded, profile, addresses, addressId, login, logout, update, selectAddress, addAddress, setAddresses, finishOnboarding } = useUserStore();
+  const { loggedIn, onboarded, profile, addresses, addressId, login, logout, update, selectAddress, addAddress, updateAddress, removeAddress, setAddresses, finishOnboarding } = useUserStore();
   return useMemo(() => ({
     loggedIn, onboarded, profile, addresses, addressId,
     address: addresses.find((a) => a.id === addressId),
-    login, logout, update, selectAddress, addAddress, setAddresses, finishOnboarding,
-  }), [loggedIn, onboarded, profile, addresses, addressId, login, logout, update, selectAddress, addAddress, setAddresses, finishOnboarding]);
+    login, logout, update, selectAddress, addAddress, updateAddress, removeAddress, setAddresses, finishOnboarding,
+  }), [loggedIn, onboarded, profile, addresses, addressId, login, logout, update, selectAddress, addAddress, updateAddress, removeAddress, setAddresses, finishOnboarding]);
 }
 
 export function useOrders() {

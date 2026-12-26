@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import { refreshOrders } from '../hooks/useOrdersSync';
+import { usePullRefresh } from '../hooks/usePullRefresh';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppBar } from '../components/AppBar';
@@ -46,6 +48,7 @@ export default function OrderSummaryScreen() {
   const insets = useSafeAreaInsets();
   const { colors, space, radius, shadow, size } = useTheme();
   const orders = useOrders();
+  const refreshControl = usePullRefresh(refreshOrders);
   const reorder = useReorder();
   const o = id ? orders.get(id) : undefined;
   // A deep link can arrive before the orders list loads: wait a moment before calling the order missing.
@@ -104,7 +107,7 @@ export default function OrderSummaryScreen() {
         <Text variant="caption" color="inkMuted" numberOfLines={1}>{C.subtitle(statusLabel, o.items.length, formatINR(o.total))}</Text>
       </AppBar>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...side, paddingTop: space.s2, paddingBottom: space.s3, gap: space.s1_5 }}>
+      <ScrollView refreshControl={refreshControl} showsVerticalScrollIndicator={false} contentContainerStyle={{ ...side, paddingTop: space.s2, paddingBottom: space.s3, gap: space.s1_5 }}>
         <View
           accessible accessibilityLabel={C.routeLabel(STORE.name, addr ? `${addr.tag}, ${addr.line1}` : '')}
           style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space.s2 }}

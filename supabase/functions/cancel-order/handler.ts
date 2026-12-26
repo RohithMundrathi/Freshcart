@@ -2,6 +2,7 @@ import { z } from '../_shared/deps.ts';
 import { HttpError, unwrap } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
 import { refundPayment } from '../_shared/razorpay.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 const schema = z.object({
   order_id: z.string({ required_error: 'Missing order.' }).uuid('Missing order.'),
@@ -19,8 +20,10 @@ const STATUS_TEXT: Record<string, string> = {
  */
 export const handler = handle({
   schema,
+  // Staff cancelling for a customer (any order, and a full refund) need order rights, as in update-order-status.
+  staff: STAFF.orders,
   run: async ({ admin, user, body, deps }) => {
-    // Customers can cancel only their own orders; admins (the admin Orders panel) can cancel any.
+    // Customers can cancel only their own orders; staff with order rights (the admin Orders panel) can cancel any.
     let q = admin.from('orders')
       .select('id, public_id, status, payment_status, razorpay_payment_id, total_paise, wallet_paise')
       .eq('id', body.order_id);
@@ -35,11 +38,17 @@ export const handler = handle({
     const reason = body.reason || 'Cancelled by you';
     // An online order still waiting for its payment was never paid: record it as failed, not left 'pending'.
     const payStatus = order.payment_status === 'pending' ? 'failed' : null;
-    const res = unwrap<{ changed: boolean }>(await admin.rpc('cancel_order_tx', { p_order: order.id, p_reason: reason, p_payment_status: payStatus }));
+    const res = unwrap<{ changed: boolean; payment_status: string }>(await admin.rpc('cancel_order_tx', { p_order: order.id, p_reason: reason, p_payment_status: payStatus }));
     if (!res.changed) return { order_id: order.id, status: 'cancelled', refund: 'none', already: true };
 
+    // Decide on the refund from the status the locked transaction left, not the read above: a payment captured while the
+    // cancel ran is 'paid' there (cancel_order_tx keeps it), and its payment id is only on the row now.
     let refund: 'none' | 'started' | 'delayed' = 'none';
-    if (order.payment_status === 'paid' && order.razorpay_payment_id) {
+    if (res.payment_status === 'paid') {
+      const { data: paid } = await admin.from('orders').select('razorpay_payment_id').eq('id', order.id).single();
+      if (paid?.razorpay_payment_id) order.razorpay_payment_id = paid.razorpay_payment_id;
+    }
+    if (res.payment_status === 'paid' && order.razorpay_payment_id) {
       await admin.from('orders').update({ payment_status: 'refund_pending' }).eq('id', order.id);
       try {
         // Only the part paid online; cancel_order_tx has already put the wallet part back in the wallet.

@@ -14,12 +14,18 @@ export interface Product extends Required<Omit<RawProduct, 'organic' | 'fresh'>>
   organic: boolean; fresh: boolean;
   /** Pack sizes: products sharing `variantGroup` are packs of one item; `pack` is this one's size ("5 kg"). Live mode only. */
   variantGroup?: string; pack?: string;
+  /** Uploaded photos (public URLs, first is the main one). Live mode only; without them the drawing in `art` shows. */
+  images?: string[];
 }
 
 export interface Category { id: string; label: string; art: ArtName; tint: Tint }
 /** `value`: percent for pct, rupees for flat; `cap` and `min` are rupees. */
 export interface Coupon { code: string; title: string; detail: string; type: 'pct' | 'flat' | 'delivery'; value: number; cap?: number; min: number }
-export interface Address { id: string; tag: string; name: string; line1: string; line2: string; city: string; phone: string }
+export interface Address {
+  id: string; tag: string; name: string; line1: string; line2: string; city: string; phone: string;
+  /** The map pin the customer put on their door (both or neither); older addresses have none. */
+  lat?: number; lng?: number;
+}
 export interface Slot { id: string; label: string; note: string; cutoff: number }
 export interface PaymentMethod { id: string; label: string; detail: string; mono?: string; tone?: string; icon?: string }
 /** `price` (rupees per unit) is what the server charged; server orders only. */
@@ -96,7 +102,7 @@ export interface ServerQuote {
   delivery_waived_paise?: number;
   coupon: { code: string; title: string; detail: string; type: Coupon['type']; discount_paise: number; free_delivery: boolean } | null;
   coupon_error: { code: string; message: string } | null;
-  warnings: { product_id: string; name: string; code: 'OUT_OF_STOCK' | 'LOW_STOCK' | 'UNAVAILABLE'; message: string; available_qty: number }[];
+  warnings: { product_id: string; name: string; code: 'OUT_OF_STOCK' | 'LOW_STOCK' | 'UNAVAILABLE' | 'QTY_LIMIT'; message: string; available_qty: number }[];
   service_mode: ServiceMode;
 }
 

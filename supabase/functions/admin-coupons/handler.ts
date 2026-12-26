@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 /** Limits in paise; the admin form uses the same ones. pricing.ts takes min(pct of subtotal, cap) for pct, value for flat. */
 export const COUPON_LIMITS = { pct_min: 1, pct_max: 90, flat_min: 100, flat_max: 100_000, cap_min: 100, cap_max: 100_000, min_max: 1_000_000 } as const;
@@ -62,6 +63,7 @@ const exists = (code: string) => new HttpError(409, 'COUPON_EXISTS', `${code} al
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.offers,
   run: async ({ admin, body }) => {
     const { data: row } = await admin.from('coupons').select('code').eq('code', body.code).maybeSingle();
 

@@ -8,6 +8,9 @@ import { AddressCard } from '../components/AddressCard';
 import { AppBar } from '../components/AppBar';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SwipeToDelete } from '../components/SwipeToDelete';
+import { ADDRESS_FORM } from '../data/address';
+import { useAddressDelete } from '../hooks/useAddressDelete';
 import { IconButton } from '../components/IconButton';
 import { ListGroup } from '../components/ListGroup';
 import { ListRow } from '../components/ListRow';
@@ -44,6 +47,7 @@ export default function ProfileScreen() {
   const ready = useHydrated([useUserStore]);
 
   const [sheet, setSheet] = useState<SheetName>(null);
+  const del = useAddressDelete();
   const [draft, setDraft] = useState<UserProfile>(user.profile);
   const [emailError, setEmailError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -190,12 +194,23 @@ export default function ProfileScreen() {
       >
         <View accessibilityRole="radiogroup" style={{ gap: space.s1 }}>
           {user.addresses.map((a) => (
-            <AddressCard
-              key={a.id} address={a} selected={user.addressId === a.id}
-              onSelect={(id) => { user.selectAddress(id); toast.show({ type: 'success', message: PROFILE.addresses.makeDefault(a.tag) }); }}
-            />
+            <SwipeToDelete key={a.id} label={`${a.tag}, ${a.line1}`} onDelete={() => del.ask(a)}>
+              <AddressCard
+                address={a} selected={user.addressId === a.id}
+                onSelect={(id) => { user.selectAddress(id); toast.show({ type: 'success', message: PROFILE.addresses.makeDefault(a.tag) }); }}
+                onEdit={(x) => { setSheet(null); router.push(ROUTES.editAddress(x.id)); }}
+              />
+            </SwipeToDelete>
           ))}
         </View>
+        {/* Inside the sheet, so it opens over it (a second top-level Modal can't show over the sheet on iOS). */}
+        {del.target ? (
+          <ConfirmDialog
+            open tone="danger" icon="trash" title={ADDRESS_FORM.remove.title(del.target.tag)} message={ADDRESS_FORM.remove.message}
+            confirmLabel={ADDRESS_FORM.remove.confirm} loading={del.busy} onConfirm={del.confirm} onCancel={del.cancel}
+          />
+        ) : null}
+
       </Sheet>
 
       <Sheet open={sheet === 'pay'} onClose={() => setSheet(null)} title={PROFILE.payments.title}>

@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 /** Upper limits in paise; the admin form uses the same ones. */
 export const FEE_LIMITS = {
@@ -33,6 +34,7 @@ const schema = z.object({
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.offers,
   run: async ({ admin, body }) => {
     const cols = 'delivery_fee_paise, free_above_paise, handling_fee_paise, rain_fee_paise';
     const { data, error } = await admin.from('app_settings').upsert({ id: true, ...body }).select(cols).single();

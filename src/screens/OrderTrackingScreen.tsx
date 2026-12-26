@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, View } from 'react-native';
+import { Linking, Modal, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppBar } from '../components/AppBar';
@@ -21,6 +21,9 @@ import { ServiceBanner } from '../components/ServiceBanner';
 import { Skeleton } from '../components/Skeleton';
 import { Text } from '../components/Text';
 import { ApiError, api } from '../api/client';
+import { refreshOrders } from '../hooks/useOrdersSync';
+import { usePullRefresh } from '../hooks/usePullRefresh';
+
 import { supabase } from '../api/supabase';
 import { AGENT, ORDER_STEPS } from '../data/catalog';
 import { TRACKING } from '../data/tracking';
@@ -57,11 +60,13 @@ export default function OrderTrackingScreen() {
   const insets = useSafeAreaInsets();
   const { colors, space, radius, shadow } = useTheme();
   const orders = useOrders();
+  const refreshControl = usePullRefresh(refreshOrders);
   const user = useUser();
   const toast = useToast();
   const ui = useUI();
   const ready = useHydrated([useUserStore]);
   const [cancel, setCancel] = useState(false);
+  const [fullMap, setFullMap] = useState(false);
 
   // An explicit id never falls back to another order (a list still loading or reloading must not open, or redirect to, a different one).
   const o = id ? orders.get(id) : (orders.list.find((x) => x.status >= 0 && x.status < 4) ?? orders.list[0]);
@@ -79,7 +84,10 @@ export default function OrderTrackingScreen() {
   const mapLive = !!supabase && status >= 0 && status < 4;
   const live = !!supabase && status === 3;
   const rider = useRiderLocation(o?.uuid, live);
-  const dest = useDestination(mapLive ? o?.uuid : undefined, addr ? [`${addr.line1}, ${addr.line2}, ${addr.city}`, `${addr.line2}, ${addr.city}`].map((s) => s.replace(/(, )+/g, ', ').replace(/^, |, $/g, '')) : undefined);
+  // The pin saved with the address is the door itself; only addresses without one are geocoded on the phone.
+  const pinned = addr?.lat != null && addr?.lng != null ? { lat: addr.lat, lng: addr.lng } : null;
+  const geocoded = useDestination(mapLive && !pinned ? o?.uuid : undefined, addr ? [`${addr.line1}, ${addr.line2}, ${addr.city}`, `${addr.line2}, ${addr.city}`].map((s) => s.replace(/(, )+/g, ', ').replace(/^, |, $/g, '')) : undefined);
+  const dest = pinned ?? geocoded;
   const away = rider.position && dest ? etaMinutes(distanceMeters(rider.position, dest)) : null;
 
   // Demo (mock mode only): step the order forward every few seconds until it is delivered. With Supabase the status comes from the server.
@@ -143,6 +151,12 @@ export default function OrderTrackingScreen() {
   // What was charged for each line (server orders), not today's catalogue price.
   const items = o.items.flatMap((i) => { const product = getProduct(i.id); return product ? [{ qty: i.qty, product: i.price === undefined ? product : { ...product, price: i.price } }] : []; });
 
+  // Google's universal maps link: opens the Google Maps app when installed, the website otherwise.
+  const openInGoogleMaps = async (at: { lat: number; lng: number }) => {
+    try { await Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${at.lat},${at.lng}`); }
+    catch { toast.show({ type: 'error', message: TRACKING.googleMapsFailed }); }
+  };
+
   const call = async () => {
     if (!agent) return;
     try { await Linking.openURL(`tel:${agent.phone.replace(/\s/g, '')}`); } catch { toast.show({ type: 'error', message: TRACKING.callFailed, detail: agent.phone }); }
@@ -151,10 +165,11 @@ export default function OrderTrackingScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {bar}
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, space.s1_5) + space.s3 }}>
+      <ScrollView refreshControl={refreshControl} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, space.s1_5) + space.s3 }}>
         {mapLive
           ? <LiveRouteMap position={live ? rider.position : null} destination={dest} origin={ui.store} waiting={live ? undefined : TRACKING.live.atStore}
-              stale={rider.stale} now={rider.now} progress={Math.max(0, Math.min(1, status / 4))} label={TRACKING.mapLabel} />
+              stale={rider.stale} now={rider.now} progress={Math.max(0, Math.min(1, status / 4))} label={TRACKING.mapLabel}
+              onPress={() => setFullMap(true)} pressLabel={TRACKING.mapOpen} />
           : <LiveMap progress={Math.max(0, Math.min(1, status / 4))} caption={delivered ? TRACKING.mapDelivered : TRACKING.mapCaption} label={TRACKING.mapLabel} />}
         <View style={{ ...side, paddingTop: space.s2, marginTop: -SPEC.cardOverlap, gap: space.s1_5 }}>
           <View style={[{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space.s2 }, shadow.md]}>
@@ -201,7 +216,7 @@ export default function OrderTrackingScreen() {
           <Card title={TRACKING.items(items.length)} action={`#${o.id}`}>
             {items.map(({ product: p, qty }) => (
               <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1_5 - space.s0_5 / 2, paddingVertical: space.s0_5 + space.s0_5 / 2 }}>
-                <ProduceArt art={p.art} tint={p.tint} size={SPEC.itemArt} style={{ borderRadius: radius.sm + space.s0_5 / 4 }} />
+                <ProduceArt art={p.art} tint={p.tint} image={p.images?.[0]} size={SPEC.itemArt} style={{ borderRadius: radius.sm + space.s0_5 / 4 }} />
                 <Text variant="bodySm" style={{ flex: 1 }}>{p.name}<Text variant="bodySm" color="inkMuted">{` × ${qty}`}</Text></Text>
                 <Text variant="label" style={{ fontVariant: ['tabular-nums'] }}>{formatINR(p.price * qty)}</Text>
               </View>
@@ -232,6 +247,22 @@ export default function OrderTrackingScreen() {
           {status >= 0 && status < 2 ? <Button variant="danger" block onPress={() => setCancel(true)}>{TRACKING.cancel}</Button> : null}
         </View>
       </ScrollView>
+
+      {/* Full-screen map: pan and zoom, and hand the address to Google Maps for directions. Android Back closes it. */}
+      {mapLive ? (
+        <Modal visible={fullMap} animationType="slide" onRequestClose={() => setFullMap(false)} statusBarTranslucent>
+          <View style={{ flex: 1, backgroundColor: colors.bg }}>
+            <AppBar title={TRACKING.mapTitle} surface actions={<IconButton icon="x" label={TRACKING.mapClose} onPress={() => setFullMap(false)} />} />
+            <LiveRouteMap fill position={live ? rider.position : null} destination={dest} origin={ui.store} waiting={live ? undefined : TRACKING.live.atStore}
+              stale={rider.stale} now={rider.now} progress={Math.max(0, Math.min(1, status / 4))} label={TRACKING.mapLabel} />
+            {dest ? (
+              <View style={{ ...side, paddingTop: space.s1_5, paddingBottom: Math.max(insets.bottom, space.s1_5), backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>
+                <Button block variant="secondary" icon="pin" onPress={() => openInGoogleMaps(dest)}>{TRACKING.openInGoogleMaps}</Button>
+              </View>
+            ) : null}
+          </View>
+        </Modal>
+      ) : null}
 
       <ConfirmDialog
         open={cancel} tone="danger" icon="x" title={TRACKING.confirm.title} message={TRACKING.confirm.message}

@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 export const MAX_SIGNUP_CREDIT_PAISE = 100_000; // ₹1,000; the column's check constraint uses the same limit
 
@@ -18,6 +19,7 @@ const schema = z.object({
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.offers,
   run: async ({ admin, body }) => {
     // Upsert: app_settings is one row (id = true); this also works on a database where it was never seeded.
     const { data, error } = await admin.from('app_settings').upsert({ id: true, signup_credit_paise: body.signup_credit_paise }).select('signup_credit_paise').single();

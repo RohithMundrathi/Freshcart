@@ -2,6 +2,7 @@
 // By default they resolve against local sample data with simulated latency. To go live, set
 // EXPO_PUBLIC_API_URL or call `configureApi({ baseUrl: 'https://…' })`: methods that have a live
 // branch then use `http()`; the rest keep mocking until their endpoint exists.
+import { requestCaptcha } from '../services/captcha';
 import type { StoreHours } from '../models/delivery';
 import type { LatLng } from '../models/geo';
 import type { AuthError, User } from '@supabase/supabase-js';
@@ -11,11 +12,13 @@ import { DETAILS } from '../data/details';
 import { HOME } from '../data/home';
 import { PROFILE, WALLET_SAMPLE_PAISE } from '../data/profile';
 import { discountPct, toProduct, queryProducts } from '../models/product';
+import { fromOsm, type OsmPlace, type PlaceAddress, type PlaceSuggestion } from '../models/places';
 import type {
   Address, ArtName, Category, Coupon, Delivery, HomeFeed, Notification, Order, OrderRating, PlacedOrder, Product, ProductDetail, ProductQuery, Review, ServerQuote, ServerSlots,
   SupportMessage, SupportStatus, Tint, Unit, UserProfile,
 } from '../models/types';
 import { supabase } from './supabase';
+import { searchTerm } from '../models/search';
 
 /** `validation`: the input was rejected (show it next to the field). `network`: the call itself failed (show a Toast). */
 /** What a person sees when the phone can't reach the server, instead of the platform's own text. */
@@ -123,7 +126,7 @@ interface ProductRow {
   id: string; name: string; art: string | null; tint: string | null; unit: string; price_paise: number; mrp_paise: number;
   stock: number; organic: boolean; fresh: boolean; popularity: number; tags: string[]; origin: string | null;
   description: string | null; quality: string[]; rating: number | string; review_count: number; categories: string[];
-  variant_group?: string | null; pack_label?: string | null;
+  variant_group?: string | null; pack_label?: string | null; image_paths?: string[] | null;
 }
 interface ReviewRow { id: string; author_name: string | null; rating: number; body: string | null; created_at: string }
 
@@ -136,6 +139,7 @@ function fromRow(r: ProductRow): Product {
     origin: r.origin ?? '', description: r.description ?? '', quality: r.quality, tags: r.tags, popularity: r.popularity,
   });
   if (r.variant_group) { p.variantGroup = r.variant_group; p.pack = r.pack_label ?? undefined; }
+  if (r.image_paths?.length && supabase) { const s = supabase; p.images = r.image_paths.map((path) => s.storage.from('product-images').getPublicUrl(path).data.publicUrl); }
   productCache[p.id] = p;
   return p;
 }
@@ -230,9 +234,13 @@ async function syncCart(items: Record<string, number>): Promise<string[]> {
   return gone;
 }
 
-interface AddressRow { id: string; tag: string; name: string; line1: string; line2: string | null; city: string; pincode: string; phone: string }
+interface AddressRow { id: string; tag: string; name: string; line1: string; line2: string | null; city: string; pincode: string; phone: string; lat: number | null; lng: number | null }
 /** The app keeps city and pincode together ("Hyderabad 500034"); the table keeps them apart. */
-const toAddress = (r: AddressRow): Address => ({ id: r.id, tag: r.tag, name: r.name, line1: r.line1, line2: r.line2 ?? '', city: `${r.city} ${r.pincode}`, phone: r.phone });
+const toAddress = (r: AddressRow): Address => ({
+  id: r.id, tag: r.tag, name: r.name, line1: r.line1, line2: r.line2 ?? '', city: `${r.city} ${r.pincode}`, phone: r.phone,
+  ...(r.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : {}),
+});
+const ADDRESS_COLS = 'id, tag, name, line1, line2, city, pincode, phone, lat, lng';
 
 const ORDER_STATUS: Record<string, number> = { placed: 0, confirmed: 1, packed: 2, out_for_delivery: 3, delivered: 4, cancelled: -1 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -327,7 +335,10 @@ function toOrder(r: OrderRow): Order {
       },
     } : {}),
     ...(r.cancel_reason ? { cancelReason: r.cancel_reason } : {}),
-    ...(a ? { address: { id: '', tag: a.tag ?? '', name: a.name ?? '', line1: a.line1 ?? '', line2: a.line2 ?? '', city: `${a.city ?? ''} ${a.pincode ?? ''}`.trim(), phone: a.phone ?? '' } as Address } : {}),
+    ...(a ? { address: {
+      id: '', tag: a.tag ?? '', name: a.name ?? '', line1: a.line1 ?? '', line2: a.line2 ?? '', city: `${a.city ?? ''} ${a.pincode ?? ''}`.trim(), phone: a.phone ?? '',
+      ...(a.lat != null && a.lng != null ? { lat: a.lat, lng: a.lng } : {}),
+    } as Address } : {}),
     ...(r.riders ? { rider: { name: r.riders.name, rating: Number(r.riders.rating), vehicle: r.riders.vehicle ?? '', phone: r.riders.phone ?? '' } } : {}),
   };
 }
@@ -335,6 +346,42 @@ function toOrder(r: OrderRow): Order {
 /** Thrown when the person closes Razorpay checkout without paying. */
 export class PaymentCancelled extends Error {
   constructor() { super('Payment cancelled'); this.name = 'PaymentCancelled'; }
+}
+
+const OFFLINE_PLACES = 'Address search needs a connection to FreshKart. Fill the details in by hand.';
+const LOOKUP_FAILED = 'We couldn’t find this spot. Move the pin a little or fill the details in by hand.';
+
+// OpenStreetMap reverse geocoding (Nominatim). Its usage policy allows at most 1 request a second and asks for an app
+// User-Agent, so lookups are spaced out and cached per ~10 m (4 decimals); a pin dropped back on a spot is instant.
+// shortcut: the public Nominatim server is for light use; at real order volume, self-host Nominatim or use a paid OSM geocoder.
+const OSM_REVERSE = 'https://nominatim.openstreetmap.org/reverse';
+const OSM_GAP_MS = 1000;
+const osmCache = new Map<string, PlaceAddress>();
+let osmLast = 0;
+async function osmReverse(lat: number, lng: number, signal?: AbortSignal): Promise<PlaceAddress> {
+  const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const hit = osmCache.get(key);
+  if (hit) return hit;
+  const wait = osmLast + OSM_GAP_MS - Date.now();
+  if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+  if (signal?.aborted) throw new ApiError('Cancelled', 'network', 'ABORTED');
+  osmLast = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(`${OSM_REVERSE}?format=jsonv2&addressdetails=1&zoom=18&lat=${lat}&lon=${lng}`, {
+      signal, headers: { 'User-Agent': 'FreshKart-app/1.0', 'Accept-Language': 'en' },
+    });
+  } catch (e) {
+    if (signal?.aborted) throw new ApiError('Cancelled', 'network', 'ABORTED');
+    throw new ApiError(e instanceof Error ? e.message : OFFLINE_MESSAGE, 'network');
+  }
+  if (!res.ok) throw new ApiError(LOOKUP_FAILED, 'network');
+  const place = fromOsm((await res.json()) as OsmPlace);
+  if (!place.line1 && !place.city) throw new ApiError(LOOKUP_FAILED, 'validation');
+  // Keep the spot the person chose, not the nearest address point Nominatim matched.
+  const out = { ...place, lat, lng };
+  osmCache.set(key, out);
+  return out;
 }
 
 export const api = {
@@ -345,8 +392,11 @@ export const api = {
       if (error) throw new ApiError(error.message, 'network');
       return data as Category[];
     },
-    products: (query: ProductQuery = {}): Promise<Product[]> =>
-      supabase ? liveProducts(query) : mock(() => (config.empty ? [] : queryProducts(MOCK_PRODUCTS, query)), 350),
+    /** Hindi and Telugu names ("aloo") are searched as the catalogue's English word (see searchTerm). */
+    products: (query: ProductQuery = {}): Promise<Product[]> => {
+      const q = query.q ? { ...query, q: searchTerm(query.q) } : query;
+      return supabase ? liveProducts(q) : mock(() => (config.empty ? [] : queryProducts(MOCK_PRODUCTS, q)), 350);
+    },
     /** One product with its related shelf, reviews and rating histogram. `undefined` when it does not exist. */
     detail: async (id: string): Promise<ProductDetail | undefined> => {
       if (!supabase) {
@@ -400,7 +450,8 @@ export const api = {
       return cards(await rpc<ProductRow[]>('product_cards', { ids: (data ?? []).map((r) => r.id) }));
     },
     /** Search dropdown. Slim rows, not cached: the product screen loads the full record. */
-    suggestions: async (q: string): Promise<Product[]> => {
+    suggestions: async (typed: string): Promise<Product[]> => {
+      const q = searchTerm(typed);
       if (!supabase) return mock(() => queryProducts(MOCK_PRODUCTS, { q }).slice(0, 5), 120);
       const rows = await rpc<Pick<ProductRow, 'id' | 'name' | 'art' | 'tint' | 'unit' | 'price_paise'>[]>('search_suggestions', { q });
       return rows.map((r) => toProduct({
@@ -420,7 +471,9 @@ export const api = {
     sendOtp: async (phone: string): Promise<{ requestId: string; expiresIn: number }> => {
       if (!/^\d{10}$/.test(phone)) throw new ApiError('Enter a valid 10-digit mobile number');
       if (!supabase) return mock(() => ({ requestId: 'otp_' + phone.slice(-4), expiresIn: OTP_EXPIRY_S }), 700);
-      const { error } = await supabase.auth.signInWithOtp({ phone: `+91${phone}` });
+      let captchaToken: string | undefined;
+      try { captchaToken = await requestCaptcha(); } catch (e) { throw new ApiError((e as Error).message); }
+      const { error } = await supabase.auth.signInWithOtp({ phone: `+91${phone}`, options: { captchaToken } });
       if (error) throw authError(error, 'Couldn’t send the code. Check the number and try again.');
       return { requestId: phone, expiresIn: OTP_EXPIRY_S };
     },
@@ -439,7 +492,12 @@ export const api = {
     signOut: async () => {
       // Stop pushes to this phone for the account that's leaving (while the session can still write its profile).
       const uid = (await supabase?.auth.getSession())?.data.session?.user.id;
-      if (uid) await supabase!.from('profiles').update({ push_token: null }).eq('user_id', uid).then(() => undefined, () => undefined);
+      // A failure is logged, not fatal: useAuthSync also ends the device's push registration, and the next account to
+      // save this phone's token takes it off this profile (push_token_single_owner).
+      if (uid) {
+        const { error } = await supabase!.from('profiles').update({ push_token: null }).eq('user_id', uid).then((r) => r, (e) => ({ error: e }));
+        if (error) console.warn('push token not cleared at sign-out', error);
+      }
       await supabase?.auth.signOut();
     },
     /** Profile shown in the app for a Supabase user (profiles row is created by the signup trigger). */
@@ -519,7 +577,7 @@ export const api = {
   },
   addresses: {
     list: async (): Promise<Address[]> => {
-      const { data, error } = await supabase!.from('addresses').select('id, tag, name, line1, line2, city, pincode, phone').order('created_at');
+      const { data, error } = await supabase!.from('addresses').select(ADDRESS_COLS).order('created_at');
       if (error) throw new ApiError(error.message, 'network');
       return (data as AddressRow[]).map(toAddress);
     },
@@ -528,11 +586,40 @@ export const api = {
       if (!uid) throw new ApiError('Log in to continue.', 'validation', 'UNAUTHORIZED');
       const m = a.city.match(/^(.*?)\s*(\d{6})$/);
       const { data, error } = await supabase!.from('addresses')
-        .insert({ user_id: uid, tag: a.tag, name: a.name, line1: a.line1, line2: a.line2, city: m ? m[1] : a.city, pincode: m ? m[2] : '000000', phone: a.phone })
-        .select('id, tag, name, line1, line2, city, pincode, phone').single();
+        .insert({
+          user_id: uid, tag: a.tag, name: a.name, line1: a.line1, line2: a.line2, city: m ? m[1] : a.city, pincode: m ? m[2] : '000000', phone: a.phone,
+          lat: a.lat ?? null, lng: a.lng ?? null,
+        })
+        .select(ADDRESS_COLS).single();
       if (error) throw new ApiError(error.message, 'network');
       return toAddress(data as AddressRow);
     },
+    /** Deletes a saved address (RLS: only the owner's rows). Orders keep their own copy, so past orders are unaffected. */
+    remove: async (id: string): Promise<void> => {
+      const { error } = await supabase!.from('addresses').delete().eq('id', id);
+      if (error) throw new ApiError(error.message, 'network');
+    },
+    /** Saves an edited address (RLS: only the owner's rows). Orders already placed keep their own copy. */
+    update: async (a: Address): Promise<Address> => {
+      const m = a.city.match(/^(.*?)\s*(\d{6})$/);
+      const { data, error } = await supabase!.from('addresses')
+        .update({ tag: a.tag, name: a.name, line1: a.line1, line2: a.line2, city: m ? m[1] : a.city, pincode: m ? m[2] : '000000', phone: a.phone, lat: a.lat ?? null, lng: a.lng ?? null })
+        .eq('id', a.id)
+        .select(ADDRESS_COLS).single();
+      if (error) throw new ApiError(error.message, 'network');
+      return toAddress(data as AddressRow);
+    },
+  },
+  /** Address search (Google Places behind the `places` function; the key stays on the server) and reverse lookups (OpenStreetMap). */
+  places: {
+    autocomplete: (input: string, session: string, near?: { lat: number; lng: number }): Promise<PlaceSuggestion[]> =>
+      supabase
+        ? callFn<{ predictions: PlaceSuggestion[] }>('places', { action: 'autocomplete', input, session, ...near }).then((r) => r.predictions)
+        : mock(() => [], 300),
+    details: (placeId: string, session: string): Promise<PlaceAddress> =>
+      supabase ? callFn<PlaceAddress>('places', { action: 'details', place_id: placeId, session }) : Promise.reject(new ApiError(OFFLINE_PLACES, 'network')),
+    /** "Use my location" and the map pin: OpenStreetMap (Nominatim), works in mock mode too. Pass `signal` to drop a lookup the pin has moved past. */
+    reverse: (lat: number, lng: number, signal?: AbortSignal): Promise<PlaceAddress> => osmReverse(lat, lng, signal),
   },
   orders: {
     place: (payload: Pick<Order, 'items' | 'total' | 'slot' | 'payment' | 'addressId'>) =>

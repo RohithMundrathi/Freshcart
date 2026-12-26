@@ -14,6 +14,7 @@ import { TimeInput, type TimeInputProps } from '@astryxdesign/core/TimeInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useToast } from '@/ui/admin/Providers';
 import { useSetStoreHours, type StoreHours } from '../mutations';
+import { CardTitle } from '@/ui/admin/CardTitle';
 
 // Same rules as the store-hours Edge Function: HH:MM, opens < last order ≤ closes, all within one day.
 const time = (what: string) => z.string({ error: `Pick the ${what} time.` }).regex(/^([01]\d|2[0-3]):[0-5]\d$/, `Pick the ${what} time.`);
@@ -47,7 +48,7 @@ export function StoreHoursCard({ hours, canEdit }: { hours: StoreHours; canEdit:
       {/* Astryx has no Form component: the native <form> owns submit (same as the fees card). */}
       <form onSubmit={submit} noValidate aria-label="Store hours">
         <VStack gap={1.5}>
-          <HStack gap={1} vAlign="center"><Icon icon={BuildingStorefrontIcon} /><Heading level={2}>Store hours</Heading></HStack>
+          <CardTitle icon={BuildingStorefrontIcon}>Store hours</CardTitle>
           <Text type="supporting">India time. The store opens and closes on its own at these times.</Text>
           <Grid columns={{ minWidth: 160, max: 3 }} gap={1.5}>
             {FIELDS.map((f) => (

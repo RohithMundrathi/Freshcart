@@ -7,7 +7,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
-import { ArrowDownTrayIcon, CheckIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, CheckIcon, CurrencyRupeeIcon, DocumentTextIcon, InformationCircleIcon, PhotoIcon, PlusIcon, Squares2X2Icon, TagIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Center } from '@astryxdesign/core/Center';
@@ -27,6 +27,7 @@ import { inr } from '@/lib/format';
 import { ProduceArt } from '@/ui/admin/ProduceArt';
 import { DataTable } from '@/ui/admin/DataTable';
 import { FilterBar } from '@/ui/admin/FilterBar';
+import { FormSection } from '@/ui/admin/FormSection';
 import { NOT_CONNECTED } from '@/ui/admin/NotConnected';
 import { useToast } from '@/ui/admin/Providers';
 import { PageHeader } from '@/ui/admin/PageHeader';
@@ -211,78 +212,98 @@ function ProductForm({ categories, onClose }: { categories: { id: string; label:
   });
 
   return (
-    <SidePanel open title="Add product" onClose={onClose} footer={
-      <HStack gap={1.5} width="100%">
+    <SidePanel open isForm width={600} icon={TagIcon} title="Add product" subtitle="It shows in the app as soon as you publish it." onClose={onClose} footer={
+      <HStack gap={1.5} width="100%" vAlign="center" wrap="wrap">
+        <StackItem size="fill">
+          <Controller name="is_active" control={control} render={({ field }) => (
+            <Switch label={field.value ? 'Visible in app' : 'Hidden'} description={field.value ? 'Customers can buy it' : 'Restore it from the list later'} value={field.value} onChange={(x) => field.onChange(x)} />
+          )} />
+        </StackItem>
         <Button variant="secondary" label="Cancel" onClick={onClose} />
-        <Button type="submit" form="add-product" variant="primary" width="100%" icon={<Icon icon={CheckIcon} />} label={live === 'true' ? 'Save & publish' : 'Save as hidden'} isLoading={save.isPending} />
+        <Button type="submit" form="add-product" variant="primary" icon={<Icon icon={CheckIcon} />} label={live === 'true' ? 'Save & publish' : 'Save as hidden'} isLoading={save.isPending} />
       </HStack>
     }>
       {/* Astryx has no Form component: the native <form> owns submit; the footer button points at it by id. */}
       <form id="add-product" onSubmit={submit} noValidate aria-label="Add product">
-        <VStack gap={1.5}>
-          <Card variant="green"><Center minHeight={160}><ProduceArt art={art} tint={tint} size={128} label="Product picture" /></Center></Card>
-          <Grid columns={2} gap={1.5}>
-            <Controller name="art" control={control} render={({ field }) => (
-              <Selector label="Picture" value={field.value} onChange={field.onChange} hasSearch status={fieldError(errors.art?.message)}
-                options={ARTS.map((a) => ({ value: a, label: a[0].toUpperCase() + a.slice(1), icon: <ProduceArt art={a} tint={tint} size={24} /> }))} />
+        <VStack gap={4}>
+          <FormSection title="Picture" description="Photos are added in Supabase Storage for now; this drawing shows until then." icon={PhotoIcon}>
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <Card variant="green" elevation="low"><Center minHeight={128}><ProduceArt art={art} tint={tint} size={96} label="Product picture" /></Center></Card>
+              <StackItem size="fill">
+                <VStack gap={1.5}>
+                  <Controller name="art" control={control} render={({ field }) => (
+                    <Selector label="Drawing" value={field.value} onChange={field.onChange} hasSearch status={fieldError(errors.art?.message)}
+                      options={ARTS.map((a) => ({ value: a, label: a[0].toUpperCase() + a.slice(1), icon: <ProduceArt art={a} tint={tint} size={24} /> }))} />
+                  )} />
+                  <Controller name="tint" control={control} render={({ field }) => (
+                    <Selector label="Tile colour" value={field.value} onChange={field.onChange} options={TINTS.map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))} />
+                  )} />
+                </VStack>
+              </StackItem>
+            </HStack>
+          </FormSection>
+
+          <FormSection title="Basics" description="How customers find it." icon={InformationCircleIcon}>
+            <Controller name="name" control={control} render={({ field }) => (
+              <TextInput label="Product name" value={field.value} onChange={(x) => field.onChange(x)} placeholder="e.g. Baby spinach" status={fieldError(errors.name?.message)} />
             )} />
-            <Controller name="tint" control={control} render={({ field }) => (
-              <Selector label="Tile colour" value={field.value} onChange={field.onChange} options={TINTS.map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))} />
+            <Grid columns={{ minWidth: 180, max: 2 }} gap={1.5}>
+              <Controller name="category_id" control={control} render={({ field }) => (
+                <Selector label="Category" placeholder="Choose" value={field.value} onChange={field.onChange} status={fieldError(errors.category_id?.message)}
+                  options={categories.map((c) => ({ value: c.id, label: c.label }))} />
+              )} />
+              <Controller name="unit" control={control} render={({ field }) => (
+                <Selector label="Sold per" value={field.value} onChange={field.onChange} options={UNITS} status={fieldError(errors.unit?.message)} />
+              )} />
+            </Grid>
+          </FormSection>
+
+          <FormSection title="Price and stock" description="Whole rupees. MRP above the price shows a discount badge." icon={CurrencyRupeeIcon}>
+            <Grid columns={{ minWidth: 180, max: 2 }} gap={1.5}>
+              <Controller name="price" control={control} render={({ field }) => (
+                <RupeeInput label="Selling price" value={String(field.value ?? '')} onChange={field.onChange} error={errors.price?.message} />
+              )} />
+              <Controller name="mrp" control={control} render={({ field }) => (
+                <RupeeInput label="MRP" value={String(field.value ?? '')} onChange={field.onChange} error={errors.mrp?.message} />
+              )} />
+              <Controller name="stock" control={control} render={({ field }) => (
+                <TextInput label="Opening stock" inputMode="numeric" value={String(field.value ?? '')} onChange={(x) => field.onChange(x)} status={fieldError(errors.stock?.message)} />
+              )} />
+              <TextInput label="Reorder at" inputMode="numeric" value="" isDisabled disabledMessage={NOT_CONNECTED} />
+            </Grid>
+            {off > 0 && <Card variant="green" padding={1.5}><Text weight="semibold">{`Customers see ${off}% off on the product card.`}</Text></Card>}
+          </FormSection>
+
+          <FormSection title="Pack sizes" description="Products with the same pack group show as sizes of one item in the cart." icon={Squares2X2Icon}>
+            <Grid columns={{ minWidth: 180, max: 2 }} gap={1.5}>
+              <Controller name="variant_group" control={control} render={({ field }) => (
+                <TextInput label="Pack group" isOptional value={field.value ?? ''} onChange={(x) => field.onChange(x)} placeholder="e.g. tomato" status={fieldError(errors.variant_group?.message)} />
+              )} />
+              <Controller name="pack_label" control={control} render={({ field }) => (
+                <TextInput label="Pack size" isOptional value={field.value ?? ''} onChange={(x) => field.onChange(x)} placeholder="e.g. 5 kg" status={fieldError(errors.pack_label?.message)} />
+              )} />
+            </Grid>
+          </FormSection>
+
+          <FormSection title="Details" description="Shown on the product page." icon={DocumentTextIcon}>
+            <Controller name="origin" control={control} render={({ field }) => (
+              <TextInput label="Farm origin" isOptional value={field.value ?? ''} onChange={(x) => field.onChange(x)} placeholder="e.g. Pune, Maharashtra" status={fieldError(errors.origin?.message)} />
             )} />
-          </Grid>
-          <Controller name="name" control={control} render={({ field }) => (
-            <TextInput label="Product name" value={field.value} onChange={(x) => field.onChange(x)} placeholder="e.g. Baby spinach" status={fieldError(errors.name?.message)} />
-          )} />
-          <Grid columns={2} gap={1.5}>
-            <Controller name="category_id" control={control} render={({ field }) => (
-              <Selector label="Category" placeholder="Choose" value={field.value} onChange={field.onChange} status={fieldError(errors.category_id?.message)}
-                options={categories.map((c) => ({ value: c.id, label: c.label }))} />
+            <Controller name="description" control={control} render={({ field }) => (
+              <TextArea label="Description" isOptional rows={3} value={field.value ?? ''} onChange={(x) => field.onChange(x)} placeholder="What makes it fresh, how to store it" status={fieldError(errors.description?.message)} />
             )} />
-            <Controller name="unit" control={control} render={({ field }) => (
-              <Selector label="Sold per" value={field.value} onChange={field.onChange} options={UNITS} status={fieldError(errors.unit?.message)} />
+            <Controller name="tags" control={control} render={({ field }) => (
+              <VStack gap={1}>
+                <Text type="label">Badges and placement</Text>
+                <HStack gap={1} wrap="wrap">
+                  {TAGS.map(([t, label]) => (
+                    <ToggleButton key={t} size="sm" label={label} isPressed={field.value.includes(t)}
+                      onPressedChange={() => field.onChange(field.value.includes(t) ? field.value.filter((x) => x !== t) : [...field.value, t])}>{label}</ToggleButton>
+                  ))}
+                </HStack>
+              </VStack>
             )} />
-            <Controller name="price" control={control} render={({ field }) => (
-              <RupeeInput label="Selling price" value={String(field.value ?? '')} onChange={field.onChange} error={errors.price?.message} />
-            )} />
-            <Controller name="mrp" control={control} render={({ field }) => (
-              <RupeeInput label="MRP" value={String(field.value ?? '')} onChange={field.onChange} error={errors.mrp?.message} />
-            )} />
-            <Controller name="stock" control={control} render={({ field }) => (
-              <TextInput label="Opening stock" inputMode="numeric" value={String(field.value ?? '')} onChange={(x) => field.onChange(x)} status={fieldError(errors.stock?.message)} />
-            )} />
-            <TextInput label="Reorder at" inputMode="numeric" value="" isDisabled disabledMessage={NOT_CONNECTED} />
-          </Grid>
-          {off > 0 && <Text type="supporting" weight="semibold" color="accent">Customers see {off}% off on the product card.</Text>}
-          <Grid columns={2} gap={1.5}>
-            <Controller name="variant_group" control={control} render={({ field }) => (
-              <TextInput label="Pack group" value={field.value ?? ''} onChange={(x) => field.onChange(x)} placeholder="e.g. tomato" status={fieldError(errors.variant_group?.message)} />
-            )} />
-            <Controller name="pack_label" control={control} render={({ field }) => (
-              <TextInput label="Pack size" value={field.value ?? ''} onChange={(x) => field.onChange(x)} placeholder="e.g. 5 kg" status={fieldError(errors.pack_label?.message)} />
-            )} />
-          </Grid>
-          <Text type="supporting">Products with the same pack group show as pack sizes of one item in the app’s cart.</Text>
-          <Controller name="origin" control={control} render={({ field }) => (
-            <TextInput label="Farm origin" value={field.value ?? ''} onChange={(x) => field.onChange(x)} placeholder="e.g. Pune, Maharashtra" status={fieldError(errors.origin?.message)} />
-          )} />
-          <Controller name="description" control={control} render={({ field }) => (
-            <TextArea label="Description" rows={3} value={field.value ?? ''} onChange={(x) => field.onChange(x)} placeholder="What makes it fresh, how to store it" status={fieldError(errors.description?.message)} />
-          )} />
-          <Controller name="tags" control={control} render={({ field }) => (
-            <VStack gap={1}>
-              <Text type="label">Badges and placement</Text>
-              <HStack gap={1} wrap="wrap">
-                {TAGS.map(([t, label]) => (
-                  <ToggleButton key={t} size="sm" label={label} isPressed={field.value.includes(t)}
-                    onPressedChange={() => field.onChange(field.value.includes(t) ? field.value.filter((x) => x !== t) : [...field.value, t])}>{label}</ToggleButton>
-                ))}
-              </HStack>
-            </VStack>
-          )} />
-          <Controller name="is_active" control={control} render={({ field }) => (
-            <Switch label="Visible in app" description="Off saves it hidden; restore it from the list" value={field.value} onChange={(x) => field.onChange(x)} labelPosition="start" labelSpacing="spread" />
-          )} />
-          <Text type="supporting">Reorder levels are not connected to the backend yet.</Text>
+          </FormSection>
         </VStack>
       </form>
     </SidePanel>

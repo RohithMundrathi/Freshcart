@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
@@ -43,6 +44,8 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps) {
 
   return (
     <Modal visible={shown} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+      {/* A Modal is outside the app's gesture root; swipe rows (SwipeToDelete) in a sheet need this one on Android. */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
       {/* iOS lifts the sheet above the keyboard; Android resizes the window. */}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Animated.View style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.overlay }, scrim]}>
@@ -78,6 +81,7 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps) {
           ) : null}
         </Animated.View>
       </KeyboardAvoidingView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

@@ -29,6 +29,9 @@ export function StaffGate({ children }: { children: ReactNode }) {
       const role = roleFromClaims(claims);
       if (!role) return router.replace('/staff-only/');
       if (claims.aal !== 'aal2') return toLogin();
+      // A new authenticator whose setup code isn't in yet gives no access on the server: finish setup on the login page.
+      const meta = claims.app_metadata as Record<string, any> | undefined;
+      if (meta?.mfa_enroll_until && Date.parse(meta.mfa_enroll_until) > Date.now() && !meta.mfa_factor_id) return toLogin();
       setStaff({ role, email: (claims.email as string | undefined) ?? 'Staff' });
     };
     check();

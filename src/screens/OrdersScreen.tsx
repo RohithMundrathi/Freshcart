@@ -10,6 +10,8 @@ import { OrderCard } from '../components/OrderCard';
 import { Reveal } from '../components/Reveal';
 import { Tabs } from '../components/Tabs';
 import { ORDERS, groupOrders, type OrderTab } from '../data/orders';
+import { refreshOrders } from '../hooks/useOrdersSync';
+import { usePullRefresh } from '../hooks/usePullRefresh';
 import { useReorder } from '../hooks/useReorder';
 import type { Order, Product } from '../models/types';
 import { ROUTES } from '../navigation/routes';
@@ -26,6 +28,7 @@ export default function OrdersScreen() {
   const orders = useOrders();
   const reorder = useReorder();
   const [tab, setTab] = useState<OrderTab>('active');
+  const refreshControl = usePullRefresh(refreshOrders);
 
   const groups = groupOrders(orders.list);
   const list = groups[tab];
@@ -41,7 +44,7 @@ export default function OrdersScreen() {
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...side, paddingTop: space.s2, paddingBottom: space.s3, gap: space.s1_5 }}>
+      <ScrollView refreshControl={refreshControl} showsVerticalScrollIndicator={false} contentContainerStyle={{ ...side, paddingTop: space.s2, paddingBottom: space.s3, gap: space.s1_5 }}>
         {list.length === 0 ? (
           <EmptyState
             art="basket" icon="receipt" title={ORDERS.empty.title(tab)} message={tab === 'active' ? ORDERS.empty.active : ORDERS.empty.other}

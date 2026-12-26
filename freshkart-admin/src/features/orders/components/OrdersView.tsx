@@ -27,6 +27,7 @@ import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { ArrowDownTrayIcon, CheckIcon, ClockIcon, MapPinIcon, PhoneIcon, ReceiptPercentIcon, UserIcon } from '@heroicons/react/20/solid';
+import { CubeIcon as OrderIcon } from '@heroicons/react/24/outline';
 import { DataTable } from '@/ui/admin/DataTable';
 import { FilterBar } from '@/ui/admin/FilterBar';
 import { NOT_CONNECTED, NotConnectedNote } from '@/ui/admin/NotConnected';
@@ -338,7 +339,7 @@ function OrderPanel({ order, riderName, onClose }: { order: OrderRow | null; rid
 
   return (
     <>
-      <SidePanel open title={`Order ${order.public_id}`} onClose={onClose} footer={
+      <SidePanel open icon={OrderIcon} title={`Order ${order.public_id}`} subtitle={`Placed ${when(order.placed_at)}`} onClose={onClose} footer={
         next && canEdit ? (
           <>
             <StackItem size="fill">

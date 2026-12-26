@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import { formatINR, unitLabel } from '../models/product';
+import { formatINR, packLabel, unitLabel } from '../models/product';
 import type { Product } from '../models/types';
 import { FONT_FAMILY, useTheme } from '../theme';
 import { Icon } from './Icon';
@@ -119,7 +119,7 @@ export function SearchBar({
             >
               <ProduceArt art={s.art} tint={s.tint} size={SPEC.thumb} style={{ borderRadius: radius.sm }} />
               <Text variant="label" style={{ flex: 1, fontFamily: FONT_FAMILY['400'] }} numberOfLines={1}>{s.name}</Text>
-              <Text variant="caption" color="inkMuted">{`${formatINR(s.price)}/${unitLabel(s)}`}</Text>
+              <Text variant="caption" color="inkMuted">{`${packLabel(s)} · ${formatINR(s.price)}`}</Text>
             </Pressable>
           ))}
         </View>

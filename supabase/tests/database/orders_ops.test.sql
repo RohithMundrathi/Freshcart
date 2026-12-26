@@ -2,9 +2,9 @@
 begin;
 select plan(24);
 
-insert into auth.users (id, email) values
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@test.dev'),
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b@test.dev');
+insert into auth.users (id, email, phone_confirmed_at) values   -- coupons and wallet spend need a confirmed phone
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@test.dev', now()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b@test.dev', now());
 insert into public.addresses (id, user_id, name, line1, line2, city, pincode, phone) values
   ('a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'A', 'Flat 1', 'Banjara Hills', 'Hyderabad', '500034', '1'),
   ('b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'B', 'Flat 2', 'Gachibowli', 'Hyderabad', '500032', '2');

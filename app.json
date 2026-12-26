@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "com.freshkart.app",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#16845B",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -55,12 +56,14 @@
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": "FreshKart shares your live location with the customer while you are out delivering their order.",
-          "locationWhenInUsePermission": "FreshKart uses your location to show your delivery progress.",
+          "locationWhenInUsePermission": "FreshKart uses your location to find your delivery address and to show your delivery progress.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true,
           "isIosBackgroundLocationEnabled": true
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-image"
     ],
     "scheme": "freshkart",
     "newArchEnabled": true,

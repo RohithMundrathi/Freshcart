@@ -21,9 +21,14 @@ export interface IconProps {
   color?: ColorName;
   /** Accessibility label — only when the icon stands alone without text. */
   label?: string;
+  /** Duotone: a soft fill of the same colour inside the line glyph (active bottom-nav tabs). */
+  duo?: boolean;
 }
 
-export function Icon({ name, size = ICON_SIZE.md, strokeWidth = ICON_STROKE.rest, color = 'ink', label }: IconProps) {
+/** Fill opacity of a duotone icon. */
+const DUO_OPACITY = 0.22;
+
+export function Icon({ name, size = ICON_SIZE.md, strokeWidth = ICON_STROKE.rest, color = 'ink', label, duo }: IconProps) {
   const { colors } = useTheme();
   const d = ICON_PATHS[name.replace('-fill', '') as BaseName];
   if (!d) return null;
@@ -32,7 +37,7 @@ export function Icon({ name, size = ICON_SIZE.md, strokeWidth = ICON_STROKE.rest
   return (
     <Svg
       width={size} height={size} viewBox="0 0 24 24"
-      fill={filled ? tint : 'none'} stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
+      fill={filled || duo ? tint : 'none'} fillOpacity={duo && !filled ? DUO_OPACITY : 1} stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
       accessible={!!label} accessibilityRole={label ? 'image' : undefined} accessibilityLabel={label}
       importantForAccessibility={label ? 'yes' : 'no-hide-descendants'}
     >

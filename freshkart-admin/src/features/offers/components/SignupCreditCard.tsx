@@ -2,7 +2,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { CheckIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, GiftIcon } from '@heroicons/react/24/outline';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -17,6 +17,7 @@ import { useToast } from '@/ui/admin/Providers';
 import { useCan } from '@/ui/admin/RoleProvider';
 import { useSetSignupCredit } from '../mutations';
 import { useSignupCredit } from '../queries';
+import { CardTitle } from '@/ui/admin/CardTitle';
 
 const MAX_RUPEES = 1000; // same limit as the update-signup-credit Edge Function and the database check
 const schema = z.object({
@@ -31,8 +32,7 @@ export function SignupCreditCard() {
   return (
     <Card>
       <VStack gap={1.5}>
-        <Heading level={2}>Signup credit</Heading>
-        <Text type="supporting">Added to a new customer’s wallet once, when they sign up. Set 0 to turn it off. Existing customers are not credited.</Text>
+        <CardTitle icon={GiftIcon} description="Added to a new customer’s wallet once, when they sign up. Set 0 to turn it off. Existing customers are not credited.">Signup credit</CardTitle>
         {q.error ? <Banner status="error" title="The signup credit did not load. Reload the page to try again." />
           : q.isPending ? <Skeleton height={80} />
           : <CreditForm key={q.data} paise={q.data} />}

@@ -15,7 +15,7 @@ export interface AddressCardProps {
   selected?: boolean;
   /** Makes the card a radio. */
   onSelect?: (id: string) => void;
-  /** Shows an Edit link instead of the radio. */
+  /** Shows an Edit link (beside the radio when `onSelect` is set too). */
   onEdit?: (address: Address) => void;
   /** Checkout summary: one address line, no name and phone. */
   compact?: boolean;
@@ -38,10 +38,11 @@ export function AddressCard({ address: a, selected, onSelect, onEdit, compact }:
         {!compact ? <Text variant="caption" color="inkMuted" style={{ marginTop: space.s0_5 }}>{`${a.name} · ${a.phone}`}</Text> : null}
       </View>
       {onEdit ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Edit ${a.tag} address`} onPress={() => onEdit(a)} style={{ minHeight: size.touchMin, justifyContent: 'center' }}>
+        <Pressable accessibilityRole="link" accessibilityLabel={`Edit ${a.tag} address`} onPress={() => onEdit(a)} hitSlop={space.s1} style={{ minHeight: size.touchMin, minWidth: size.touchMin, alignItems: 'center', justifyContent: 'center' }}>
           <Text variant="label" color="brand" style={{ fontFamily: FONT_FAMILY['600'] }}>Edit</Text>
         </Pressable>
-      ) : onSelect ? <Radio selected={!!selected} /> : null}
+      ) : null}
+      {onSelect ? <Radio selected={!!selected} /> : null}
     </>
   );
   const frame = {

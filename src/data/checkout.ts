@@ -26,7 +26,7 @@ export const CHECKOUT = {
   retry: 'Try again',
   addressSheet: 'Select delivery address',
   addAddress: 'Add new address',
-  addressAdded: 'New address added',
+  useLocation: 'Use my current location',
   wallet: {
     use: (balance: string) => `Use wallet balance (${balance})`,
     covers: 'Covers this whole order',
@@ -35,8 +35,4 @@ export const CHECKOUT = {
   button: {
     pay: (amount: string) => `Pay ${amount}`, cod: 'Place Order', preorder: 'Pre-order', preorderPay: (amount: string) => `Pre-order · ${amount}`,
   },
-  /** Address created by "Add new address" (demo; a real form comes with the address screen). */
-  newAddress: (name: string, phone: string, id: string): Address => ({
-    id, tag: 'Other', name, line1: 'Plot 7, Jubilee Enclave', line2: 'Madhapur', city: 'Hyderabad 500033', phone,
-  }),
 } as const;

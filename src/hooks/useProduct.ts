@@ -36,5 +36,14 @@ export function useProduct(id: string) {
     return () => { live = false; };
   }, [id, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { status, product, reviews, related, histogram, reload };
+  /** Pull-to-refresh: reload in place, no Skeleton. A failure keeps what is on screen. */
+  const refresh = useCallback(async () => {
+    try {
+      const d = await api.catalog.detail(id);
+      if (!d) return;
+      setProduct(d.product); setReviews(d.reviews); setRelated(d.related); setHistogram(d.histogram);
+    } catch { /* keep what is on screen */ }
+  }, [id]);
+
+  return { status, product, reviews, related, histogram, reload, refresh };
 }

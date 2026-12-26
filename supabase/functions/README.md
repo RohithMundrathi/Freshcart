@@ -41,6 +41,14 @@ Deploy: `npx supabase functions deploy` and `npx supabase secrets set --env-file
 
 `app_metadata.role` is `admin` or `rider` (set it server-side, e.g. `auth.admin.updateUserById(id, { app_metadata: { role: 'rider' } })`); anyone else is a customer. A rider also needs a `riders` row whose `user_id` is their auth id.
 
+Staff roles: an admin may also carry `app_metadata.app_role` (`super_admin | operations | inventory | support | finance`). Each admin function lists the roles it accepts (`staff:` in `handle`, table in `_shared/staff.ts`), and `refund-item` enforces the role's refund ceiling. An admin with no `app_role` acts as `super_admin`, so set it on every other staff account. Admin access in RLS and Storage (`is_admin()`) needs a live admin account, not banned, with an `aal2` token. Through RLS staff can only read, and only their role's areas (`staff_can()`: orders and customers for all but inventory, coupons for super_admin and operations, chats for super_admin and support); every staff write goes through a function here.
+
+Onboarding staff: create the account (`app_metadata.role = 'admin'`, plus `app_role`), then open its authenticator window: `select public.open_staff_enrollment('<user id>', 24);` (service role, SQL editor). It returns an 8-digit setup code: give it to the person in person or by phone, never by email (whoever can reset the password can read that inbox). The person signs in, scans the QR, enters the authenticator code and then the setup code (`staff-enroll-confirm`), which approves exactly that factor and closes the window. A factor without the setup code, or a session that used any other factor, never counts for admin access (`staff_factor_ok` checks the factor of the session). Five wrong setup codes end the window. For a lost phone: delete their factor (`auth.admin.mfa.deleteFactor`) and open a new window, which issues a new code.
+
+Offboarding someone: remove `role` from `app_metadata` **and** ban the user (`auth.admin.updateUserById(id, { ban_duration: '876000h' })`) so the refresh token stops working; RLS and the functions refuse them at once, the web app's own check ends when the access token expires.
+
+Rate limits: `places` (60/min per user), `validate-coupon` (20/min per user) and `support-message` (20/min per user) throttle per account through `take_rate_token`. Still set a daily quota and an API restriction on the Google key.
+
 ## Example calls
 
 ```bash

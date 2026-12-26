@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image } from 'expo-image';
 import { SvgXml } from 'react-native-svg';
 import { ART } from '../data/art';
 import type { ArtName, Tint } from '../models/types';
@@ -20,13 +21,15 @@ export interface ProduceArtProps {
   round?: boolean;
   /** Draw the illustration alone, filling `size`, with no tile (splash sprites, empty-state discs). */
   bare?: boolean;
+  /** Uploaded product photo URL; when set it fills the tile instead of the drawing. */
+  image?: string;
   /** Accessibility label; omit when a caption already names the product. */
   label?: string;
   style?: StyleProp<ViewStyle>;
 }
 
 /** Flat produce illustration on a tinted tile. Swap for photography later behind this same slot. */
-export function ProduceArt({ art, tint = 'neutral', size, round, bare, label, style }: ProduceArtProps) {
+export function ProduceArt({ art, tint = 'neutral', size, round, bare, image, label, style }: ProduceArtProps) {
   const { colors, radius } = useTheme();
   const xml = ART[art];
   const share = bare ? '100%' : `${ART_SHARE * 100}%`;
@@ -41,7 +44,10 @@ export function ProduceArt({ art, tint = 'neutral', size, round, bare, label, st
         style,
       ]}
     >
-      {xml ? <SvgXml xml={xml} width={share} height={share} /> : null}
+      {/* expo-image caches to disk, so list thumbnails don't refetch; the tint tile shows while it loads. */}
+      {image && !bare
+        ? <Image source={image} contentFit="cover" transition={150} recyclingKey={image} style={{ width: '100%', height: '100%' }} />
+        : xml ? <SvgXml xml={xml} width={share} height={share} /> : null}
     </View>
   );
 }

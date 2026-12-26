@@ -66,3 +66,33 @@ export const useCustomers = () =>
       return { customers, total: p.count ?? customers.length, capped: (p.count ?? 0) > CUSTOMER_LIMIT, ordersCapped: o.data.length >= 1000 };
     },
   });
+
+const mode = (xs: string[]) => {
+  const n = new Map<string, number>();
+  xs.forEach((x) => n.set(x, (n.get(x) ?? 0) + 1));
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+};
+
+/** What one customer actually buys: most-ordered items, usual payment method and slot, first order. Read when a customer is opened. */
+export const useCustomerInsights = (userId: string | null) =>
+  useQuery({
+    queryKey: ['customer-insights', userId],
+    enabled: !!userId,
+    queryFn: async () => {
+      const db = createClient();
+      const o = await db.from('orders').select('id, payment_method, slot_label, placed_at').eq('user_id', userId!).neq('status', 'cancelled').order('placed_at', { ascending: false }).limit(200);
+      if (o.error) throw o.error;
+      const ids = o.data.map((x) => x.id);
+      const it = ids.length ? await db.from('order_items').select('name, qty').in('order_id', ids) : { data: [] as { name: string; qty: number }[], error: null };
+      if (it.error) throw it.error;
+      const qty = new Map<string, number>();
+      it.data.forEach((x) => qty.set(x.name, (qty.get(x.name) ?? 0) + x.qty));
+      return {
+        topItems: [...qty.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, n]) => ({ name, qty: n })),
+        payment: mode(o.data.map((x) => x.payment_method)),
+        slot: mode(o.data.map((x) => x.slot_label)),
+        first: o.data[o.data.length - 1]?.placed_at ?? null,
+        orders: o.data.length,
+      };
+    },
+  });

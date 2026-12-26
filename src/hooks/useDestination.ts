@@ -4,6 +4,14 @@ import * as Location from 'expo-location';
 import { api } from '../api/client';
 import type { LatLng } from '../models/geo';
 
+const CACHE_PREFIXES = ['freshkart.geocode.', 'freshkart.dest-sent.'];
+
+/** Removes every order's cached delivery coordinates from this device (on sign-out: they are the customer's addresses). */
+export async function clearDestinationCache() {
+  const keys = await AsyncStorage.getAllKeys();
+  await AsyncStorage.multiRemove(keys.filter((k) => CACHE_PREFIXES.some((p) => k.startsWith(p))));
+}
+
 /**
  * Geocodes the delivery address on the device (OS geocoder, no permission) and caches the result per order; "no result"
  * is cached too. A found destination is also reported to the server once (first report wins there), which is what lets

@@ -88,7 +88,7 @@ export default function OrderPlacedScreen() {
             <Text variant="caption" color="inkMuted" style={{ marginTop: space.s0_5 / 2 }}>{ORDER_PLACED.meta(items.length, o.payment)}</Text>
             <View style={{ flexDirection: 'row', gap: space.s1, marginTop: space.s1_5 }}>
               {items.slice(0, SPEC.maxThumbs).map((p) => (
-                <ProduceArt key={p.id} art={p.art} tint={p.tint} size={SPEC.thumb} style={{ borderRadius: radius.md }} />
+                <ProduceArt key={p.id} art={p.art} tint={p.tint} image={p.images?.[0]} size={SPEC.thumb} style={{ borderRadius: radius.md }} />
               ))}
             </View>
           </View>

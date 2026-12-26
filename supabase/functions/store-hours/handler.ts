@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 const time = (what: string) =>
   z.string({ required_error: `Enter the ${what} time.`, invalid_type_error: `Enter the ${what} time.` })
@@ -22,6 +23,7 @@ const schema = z.object({
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.offers,
   run: async ({ admin, body, deps }) => {
     const { error } = await admin.from('service_status').update({ ...body, updated_at: deps.now().toISOString() }).eq('id', true);
     if (error) throw new HttpError(500, 'UPDATE_FAILED', 'We couldn’t save the store hours. Try again.');

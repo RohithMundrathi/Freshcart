@@ -88,10 +88,16 @@ export interface QuoteLine {
   available: boolean;
 }
 
+/**
+ * Most of one product a single order may hold, so one account cannot buy up a product's whole stock. The app's quantity
+ * stepper stops here too (MAX_LINE_QTY in src/models/product.ts), and order_items has the same check (20261226130000).
+ */
+export const MAX_LINE_QTY = 20;
+
 export interface StockWarning {
   product_id: string;
   name: string;
-  code: 'OUT_OF_STOCK' | 'LOW_STOCK' | 'UNAVAILABLE';
+  code: 'OUT_OF_STOCK' | 'LOW_STOCK' | 'UNAVAILABLE' | 'QTY_LIMIT';
   message: string;
   /** How many can be ordered now. */
   available_qty: number;
@@ -130,13 +136,15 @@ export interface QuoteInput {
 export function computeQuote({ lines, coupon, settings, mode, now }: QuoteInput): Quote {
   const warnings: StockWarning[] = [];
   const out: QuoteLine[] = lines.map((l) => {
-    const available = l.is_active && l.stock >= l.qty;
+    const available = l.is_active && l.stock >= l.qty && l.qty <= MAX_LINE_QTY;
     if (!l.is_active) {
       warnings.push({ product_id: l.product_id, name: l.name, code: 'UNAVAILABLE', available_qty: 0, message: `${l.name} isn’t available any more. Remove it to continue.` });
     } else if (l.stock <= 0) {
       warnings.push({ product_id: l.product_id, name: l.name, code: 'OUT_OF_STOCK', available_qty: 0, message: `${l.name} is out of stock. Remove it to continue.` });
-    } else if (l.stock < l.qty) {
+    } else if (l.stock < l.qty && l.stock <= MAX_LINE_QTY) {
       warnings.push({ product_id: l.product_id, name: l.name, code: 'LOW_STOCK', available_qty: l.stock, message: `Only ${l.stock} ${l.name} left. Reduce the quantity to order it.` });
+    } else if (l.qty > MAX_LINE_QTY) {
+      warnings.push({ product_id: l.product_id, name: l.name, code: 'QTY_LIMIT', available_qty: MAX_LINE_QTY, message: `You can order up to ${MAX_LINE_QTY} of ${l.name}. Reduce the quantity to continue.` });
     }
     return {
       product_id: l.product_id, name: l.name, unit: l.unit, qty: l.qty, price_paise: l.price_paise, mrp_paise: l.mrp_paise,

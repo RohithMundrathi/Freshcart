@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { rateLimit } from '../_shared/rate.ts';
 import type { Db } from '../_shared/supabase.ts';
 import { ACTIVE, classify, type Facts, type Intent, type OrderFacts, orderRef, reply } from '../_shared/support.ts';
 
@@ -41,9 +42,8 @@ export const handler = handle({
   schema,
   run: async ({ admin, user, body, deps }) => {
     const now = deps.now();
-    const { count } = await admin.from('support_messages').select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id).eq('sender', 'user').gte('created_at', new Date(now.getTime() - 60_000).toISOString());
-    if ((count ?? 0) >= RATE_LIMIT) throw new HttpError(429, 'RATE_LIMITED', 'You’re sending messages too fast. Wait a minute and try again.');
+    // The atomic counter (take_rate_token): parallel sends can't all see the same old count, and a failed check refuses.
+    await rateLimit(admin, `support:${user.id}`, RATE_LIMIT, 60);
 
     // The order the customer pointed at: the picker, else an "FK-…" in the text. Only their own.
     let ref: OrderFacts | null = null;

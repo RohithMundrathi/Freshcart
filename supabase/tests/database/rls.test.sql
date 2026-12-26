@@ -1,6 +1,6 @@
 -- Run with: npx supabase test db   (needs the local stack / Docker)
 begin;
-select plan(31);
+select plan(49);
 
 -- ---------------------------------------------------------------- seed (as postgres, bypasses RLS)
 -- Clear what seed.sql loaded so the counts below are exact (rolled back at the end).
@@ -130,13 +130,91 @@ select throws_ok(
     values ('c0000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'user', 'hello')$$,
   '42501', 'new row violates row-level security policy for table "support_messages"', 'A: cannot post directly, even as user');
 
--- ---------------------------------------------------------------- admin: app_metadata.role = admin
+-- ---------------------------------------------------------------- admin: app_metadata.role = admin, live, with the second factor
+reset role;
+update auth.users set raw_app_meta_data = '{"role":"admin"}' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+-- An authenticator enrolled before invite-only enrolment (grandfathered); a later one counts only inside an opened window.
+insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+  values ('f0000000-0000-0000-0000-000000000001', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'totp', 'verified', '2026-06-01', '2026-06-01');
+insert into auth.sessions (id, user_id, created_at, updated_at, factor_id, aal)
+  values ('e0000000-0000-0000-0000-000000000001', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', now(), now(), 'f0000000-0000-0000-0000-000000000001', 'aal2');
+select set_config('request.jwt.claims',
+  '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","aal":"aal1","app_metadata":{"role":"admin"}}', true);
+set local role authenticated;
+select is(public.is_admin(), false, 'admin: a password-only (aal1) token is not admin');
+
 reset role;
 select set_config('request.jwt.claims',
-  '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","app_metadata":{"role":"admin"}}', true);
+  '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","aal":"aal2","session_id":"e0000000-0000-0000-0000-000000000001","app_metadata":{"role":"admin"}}', true);
 set local role authenticated;
-
 select is((select count(*) from public.orders), 2::bigint, 'admin: sees every order');
+-- Staff write only through edge functions (service role): no staff write through PostgREST, whatever the role.
+select throws_ok($$update public.products set price_paise = 1$$, '42501', null, 'admin: cannot write products directly');
+select throws_ok($$insert into public.coupons (code, title, detail, type, value) values ('HACK', 'x', 'x', 'flat', 100)$$, '42501', null, 'admin: cannot create coupons directly');
+
+-- Reads follow the role table (rbac.ts PERMISSIONS, _shared/staff.ts), from app_role in auth.users.
+reset role;
+update auth.users set raw_app_meta_data = '{"role":"admin","app_role":"inventory"}' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+set local role authenticated;
+select is((select count(*) from public.orders where user_id <> (select auth.uid())), 0::bigint, 'inventory staff: no other customer''s orders (B still sees their own)');
+select is(public.staff_can('orders'), false, 'inventory staff: no customer data');
+reset role;
+update auth.users set raw_app_meta_data = '{"role":"admin","app_role":"support"}' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+set local role authenticated;
+select ok(public.staff_can('support') and not public.staff_can('offers'), 'support staff: chats, not coupons');
+reset role;
+update auth.users set raw_app_meta_data = '{"role":"admin","app_role":"operations"}' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+set local role authenticated;
+select ok(public.staff_can('offers') and public.staff_can('orders') and not public.staff_can('support'), 'operations staff: orders and offers, not chats');
+
+-- Removed (or banned) after the token was issued: the stale claim no longer counts.
+reset role;
+update auth.users set raw_app_meta_data = '{}' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+set local role authenticated;
+select is(public.is_admin(), false, 'admin: a removed admin loses access at once, not at token expiry');
+reset role;
+update auth.users set raw_app_meta_data = '{"role":"admin"}', banned_until = now() + interval '1 day' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+set local role authenticated;
+select is(public.is_admin(), false, 'admin: a banned admin loses access');
+
+-- Second factor: the session's own factor must be approved, and approval needs the one-time setup code.
+reset role;
+insert into auth.users (id, email, raw_app_meta_data) values ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'c@test.dev', '{"role":"admin"}');
+create temp table setup on commit drop as select public.open_staff_enrollment('cccccccc-cccc-cccc-cccc-cccccccccccc', 24) as code;
+select ok((select code from setup) ~ '^\d{8}$', 'enrollment: opening a window issues an 8-digit setup code');
+-- A factor enrolled inside the window, and the session it raised to aal2.
+insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+  values ('f0000000-0000-0000-0000-000000000003', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'totp', 'verified', now(), now());
+insert into auth.sessions (id, user_id, created_at, updated_at, factor_id, aal)
+  values ('e0000000-0000-0000-0000-000000000003', 'cccccccc-cccc-cccc-cccc-cccccccccccc', now(), now(), 'f0000000-0000-0000-0000-000000000003', 'aal2');
+select is(public.staff_factor_ok('cccccccc-cccc-cccc-cccc-cccccccccccc', 'e0000000-0000-0000-0000-000000000003'), false,
+  'enrollment: a factor made inside the window gives nothing before its setup code (the password holder race)');
+select is(public.approve_staff_factor('cccccccc-cccc-cccc-cccc-cccccccccccc', 'e0000000-0000-0000-0000-000000000003', '00000000'),
+  case when (select code from setup) = '00000000' then 'APPROVED' else 'BAD_CODE' end, 'enrollment: a wrong setup code is refused');
+select is(public.approve_staff_factor('cccccccc-cccc-cccc-cccc-cccccccccccc', 'e0000000-0000-0000-0000-000000000003', (select code from setup)),
+  case when (select code from setup) = '00000000' then 'NO_WINDOW' else 'APPROVED' end, 'enrollment: the right setup code approves the factor');
+select ok(public.staff_factor_ok('cccccccc-cccc-cccc-cccc-cccccccccccc', 'e0000000-0000-0000-0000-000000000003')
+  and not ((select raw_app_meta_data from auth.users where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc') ? 'mfa_enroll_until'),
+  'enrollment: the approved factor counts, and the window is closed');
+-- Another factor added next to the approved one, and a session that reached aal2 with it.
+insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+  values ('f0000000-0000-0000-0000-000000000004', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'totp', 'verified', now(), now());
+insert into auth.sessions (id, user_id, created_at, updated_at, factor_id, aal)
+  values ('e0000000-0000-0000-0000-000000000004', 'cccccccc-cccc-cccc-cccc-cccccccccccc', now(), now(), 'f0000000-0000-0000-0000-000000000004', 'aal2');
+select is(public.staff_factor_ok('cccccccc-cccc-cccc-cccc-cccccccccccc', 'e0000000-0000-0000-0000-000000000004'), false,
+  'enrollment: a session that used an unapproved factor is refused, even next to an approved one');
+
+-- Low findings: one push token per account, ended sessions, review name length.
+reset role;
+update public.profiles set push_token = 'ExponentPushToken[shared]' where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+update public.profiles set push_token = 'ExponentPushToken[shared]' where user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+select is((select push_token from public.profiles where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), null,
+  'push: a phone token saved by a new account is taken off the earlier account');
+update auth.sessions set not_after = now() - interval '1 minute' where id = 'e0000000-0000-0000-0000-000000000003';
+select is(public.staff_factor_ok('cccccccc-cccc-cccc-cccc-cccccccccccc', 'e0000000-0000-0000-0000-000000000003'), false,
+  'staff: an expired session gives no admin access, even with an approved factor');
+select throws_ok($$insert into public.reviews (product_id, user_id, rating, author_name) values ('tomato', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 5, repeat('x', 101))$$,
+  '23514', null, 'reviews: an author name over 100 characters is refused');
 
 select * from finish();
 rollback;

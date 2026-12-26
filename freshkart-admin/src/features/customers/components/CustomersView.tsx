@@ -17,7 +17,7 @@ import { Switch } from '@astryxdesign/core/Switch';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import { ArrowDownTrayIcon, ExclamationTriangleIcon } from '@heroicons/react/20/solid';
-import { ArrowPathIcon, ShoppingBagIcon, UsersIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, ShoppingBagIcon, UserIcon, UsersIcon } from '@heroicons/react/24/outline';
 import { KpiTile } from '@/ui/admin/KpiTile';
 import { DataTable } from '@/ui/admin/DataTable';
 import { DisabledField } from '@/ui/admin/DisabledField';
@@ -96,7 +96,7 @@ export function CustomersView() {
         emptyTitle={all.length ? 'No customers match' : 'No customers yet'} emptyMessage={all.length ? 'Try a different search or segment.' : 'Customers appear here after they sign up.'} />
       {/* Details open in the side panel (like Orders), so the table keeps the full width at 1280px and on a phone. */}
       {picked && (
-        <SidePanel open title={picked.name || 'Customer'} onClose={() => setSel(null)}>
+        <SidePanel open icon={UserIcon} title={picked.name || 'Customer'} subtitle={picked.phone || picked.email || undefined} onClose={() => setSel(null)}>
           <VStack as="aside" aria-label="Customer details" gap={2}>
           <HStack gap={1.5} vAlign="center">
             <CustomerAvatar c={picked} big />

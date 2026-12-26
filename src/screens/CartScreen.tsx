@@ -9,6 +9,8 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { CartLine } from '../components/CartLine';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ADDRESS_FORM } from '../data/address';
+import { useAddressDelete } from '../hooks/useAddressDelete';
 import { CouponInput } from '../components/CouponInput';
 import { DeliveryProgress } from '../components/DeliveryProgress';
 import { DeliverySlotSelector } from '../components/DeliverySlotSelector';
@@ -31,6 +33,7 @@ import { supabase } from '../api/supabase';
 import { CART } from '../data/cart';
 import { DELIVERY, LIVE_PAYMENT_METHODS, PAYMENT_METHODS, SERVICE } from '../data/catalog';
 import { CHECKOUT } from '../data/checkout';
+import { usePullRefresh } from '../hooks/usePullRefresh';
 import { useCartProducts } from '../hooks/useCartProducts';
 import { useCartSuggestions } from '../hooks/useCartSuggestions';
 import { useCoupon } from '../hooks/useCoupon';
@@ -82,6 +85,8 @@ export default function CartScreen() {
   const eta = useDeliveryEta();
   const quote = useQuote();
   const sv = useDeliverySlots();
+  // Re-check the bill, the delivery slots and stock (the catalogue) in one pull.
+  const refreshControl = usePullRefresh(() => { refreshQuote(); sv.reload(); return api.catalog.products().catch(() => undefined); });
   const hydrated = useHydrated([useCartStore, useUserStore]);
   const productsKnown = useCartProducts();
   const ready = hydrated && productsKnown;
@@ -99,6 +104,7 @@ export default function CartScreen() {
   const pay = method.id;
   const [paySheet, setPaySheet] = useState(false);
   const [addrSheet, setAddrSheet] = useState(focus === 'address');
+  const delAddr = useAddressDelete();
   const [addrReady, setAddrReady] = useState(!live);
   const [placing, setPlacing] = useState(false);
   const [balance, setBalance] = useState(0); // wallet, paise; 0 (row hidden) until known
@@ -344,27 +350,29 @@ export default function CartScreen() {
     <Sheet
       open={addrSheet} onClose={() => setAddrSheet(false)} title={CHECKOUT.addressSheet}
       footer={(
-        <Button
-          block variant="secondary" icon="plus"
-          onPress={async () => {
-            const draft = CHECKOUT.newAddress(user.profile.name, user.profile.phone, `new${Date.now()}`);
-            try {
-              user.addAddress(live ? await api.addresses.add(draft) : draft);
-              toast.show({ type: 'success', message: CHECKOUT.addressAdded });
-            } catch (e) {
-              toast.show({ type: 'error', message: CHECKOUT.placeFailed, detail: e instanceof Error ? e.message : undefined });
-            }
-          }}
-        >
-          {CHECKOUT.addAddress}
-        </Button>
+        <View style={{ gap: space.s1 }}>
+          <Button block icon="target" onPress={() => { setAddrSheet(false); router.push(ROUTES.addAddress(true)); }}>{CHECKOUT.useLocation}</Button>
+          <Button block variant="secondary" icon="plus" onPress={() => { setAddrSheet(false); router.push(ROUTES.addAddress()); }}>{CHECKOUT.addAddress}</Button>
+        </View>
       )}
     >
       <View accessibilityRole="radiogroup" style={{ gap: space.s1 }}>
         {user.addresses.map((a) => (
-          <AddressCard key={a.id} address={a} selected={user.addressId === a.id} onSelect={(id) => { user.selectAddress(id); setAddrSheet(false); }} />
+          <SwipeToDelete key={a.id} label={`${a.tag}, ${a.line1}`} onDelete={() => delAddr.ask(a)}>
+            <AddressCard
+              address={a} selected={user.addressId === a.id} onSelect={(id) => { user.selectAddress(id); setAddrSheet(false); }}
+              onEdit={(x) => { setAddrSheet(false); router.push(ROUTES.editAddress(x.id)); }}
+            />
+          </SwipeToDelete>
         ))}
       </View>
+      {/* Inside the sheet, so it opens over it (a second top-level Modal can't show over the sheet on iOS). */}
+      {delAddr.target ? (
+          <ConfirmDialog
+            open tone="danger" icon="trash" title={ADDRESS_FORM.remove.title(delAddr.target.tag)} message={ADDRESS_FORM.remove.message}
+            confirmLabel={ADDRESS_FORM.remove.confirm} loading={delAddr.busy} onConfirm={delAddr.confirm} onCancel={delAddr.cancel}
+          />
+        ) : null}
     </Sheet>
   );
 
@@ -408,7 +416,7 @@ export default function CartScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {header}
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ ...side, paddingTop: space.s1_5, paddingBottom: space.s3, gap: space.s1_5 }}>
+      <ScrollView refreshControl={refreshControl} showsVerticalScrollIndicator={false} contentContainerStyle={{ ...side, paddingTop: space.s1_5, paddingBottom: space.s3, gap: space.s1_5 }}>
         {t.count > 0 && savedTotal > 0 ? (
           <View
             accessibilityLiveRegion="polite"

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
+import { TabSwipe } from '../../src/components/TabSwipe';
 import { BottomNav } from '../../src/components/BottomNav';
 import { TABS } from '../../src/navigation/routes';
 import { useCartStore } from '../../src/state';
@@ -7,6 +8,7 @@ import { useCartStore } from '../../src/state';
 export default function TabsLayout() {
   const cartCount = useCartStore((s) => Object.values(s.items).reduce((n, q) => n + q, 0));
   return (
+    <TabSwipe>
     <Tabs
       screenOptions={{ headerShown: false, animation: 'fade' }}
       tabBar={({ state, emitter, navigateToTab }) => (
@@ -27,5 +29,6 @@ export default function TabsLayout() {
         <Tabs.Screen key={t.id} name={t.id} options={{ title: t.label }} />
       ))}
     </Tabs>
+    </TabSwipe>
   );
 }

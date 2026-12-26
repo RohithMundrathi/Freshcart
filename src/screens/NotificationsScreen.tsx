@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { refreshOrders } from '../hooks/useOrdersSync';
+import { usePullRefresh } from '../hooks/usePullRefresh';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppBar } from '../components/AppBar';
@@ -41,6 +43,7 @@ export default function NotificationsScreen() {
     ui.markRead(id);
     api.notifications.markRead(id).catch(() => toast.show({ type: 'error', message: COPY.markFailed }));
   };
+  const refreshControl = usePullRefresh(refreshOrders);
   const [filter, setFilter] = useState<'all' | NotifKind>('all');
 
   const list = ui.notifications.filter((n) => filter === 'all' || n.kind === filter);
@@ -60,7 +63,7 @@ export default function NotificationsScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: space.s1, paddingBottom: Math.max(insets.bottom, space.s1_5) + space.s2 }}>
+      <ScrollView refreshControl={refreshControl} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: space.s1, paddingBottom: Math.max(insets.bottom, space.s1_5) + space.s2 }}>
         {askPush ? (
           <View style={{ ...side, paddingVertical: space.s1 }}>
             <PermissionPrompt

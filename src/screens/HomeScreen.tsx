@@ -7,6 +7,7 @@ import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { CategoryCard } from '../components/CategoryCard';
 import { EmptyState } from '../components/EmptyState';
+import { FirstOrderBanner } from '../components/FirstOrderBanner';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
 import { LocationSelector } from '../components/LocationSelector';
@@ -20,14 +21,16 @@ import { ServiceBanner } from '../components/ServiceBanner';
 import { Skeleton } from '../components/Skeleton';
 import { Tabs } from '../components/Tabs';
 import { Text } from '../components/Text';
+import { WalletPill } from '../components/WalletPill';
 import { useDeliveryEta } from '../hooks/useDeliveryEta';
 import { HOME, type RecTab } from '../data/home';
 import { SERVICE } from '../data/catalog';
 import { useCatalog } from '../hooks/useCatalog';
 import { useSuggestions } from '../hooks/useSuggestions';
+import { useWalletBalance } from '../hooks/useWalletBalance';
 import { formatINR, unitLabel } from '../models/product';
 import { ROUTES } from '../navigation/routes';
-import { useCartStore, useCart, useToast, useUI, useUser } from '../state';
+import { useCartStore, useCart, useOrdersStore, useToast, useUI, useUser } from '../state';
 import { FONT_FAMILY, useTheme } from '../theme';
 import { CartFloat } from './parts/CartFloat';
 import { ProductTile } from './parts/ProductTile';
@@ -48,11 +51,15 @@ export default function HomeScreen() {
   const toast = useToast();
   const ui = useUI();
   const user = useUser();
+  const wallet = useWalletBalance();
+  const walletText = wallet ? formatINR(wallet / 100) : null;
+  // A new customer: the server says they have no orders yet (not just "not loaded"), and the signup credit is there to spend.
+  const firstOrder = useOrdersStore((s) => s.loaded && s.list.length === 0);
   const cart = useCart();
   const catalog = useCatalog();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { colors, space, radius, size } = useTheme();
+  const { colors, space, radius, size, duration } = useTheme();
 
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<RecTab>('best');
@@ -102,11 +109,12 @@ export default function HomeScreen() {
           />
         )}
       >
-        {/* Location · bell · avatar */}
+        {/* Location · wallet · bell · avatar */}
         <View style={{ paddingHorizontal: gutter, flexDirection: 'row', alignItems: 'center', gap: space.s1 }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <LocationSelector address={addressLine} eta={eta} tone={raining ? 'rain' : closed ? 'closed' : undefined} onPress={() => router.push(ROUTES.checkoutAddress)} />
           </View>
+          <WalletPill amount={walletText} label={HOME.wallet(walletText)} onPress={() => router.navigate(ROUTES.profile)} />
           <IconButton
             icon="bell" variant="outlined" round dot={ui.unread > 0} label={`Notifications, ${ui.unread} unread`}
             onPress={() => router.push(ROUTES.notifications)}
@@ -151,6 +159,18 @@ export default function HomeScreen() {
                 meta={`Opens in ${Math.floor(mins / 60)}h ${mins % 60}m`} action="Pre-order" onPress={() => router.push(ROUTES.shopClosed)}
               />
             )}
+          </View>
+        ) : null}
+
+        {/* First-order offer: until the first order, while the signup credit is in the wallet */}
+        {firstOrder && walletText ? (
+          <View style={{ paddingHorizontal: gutter, paddingTop: space.s2 }}>
+            <Reveal duration={duration.slow} offset={space.s2}>
+              <FirstOrderBanner
+                title={HOME.firstOrder.title(walletText)} message={HOME.firstOrder.message} action={HOME.firstOrder.action}
+                onPress={() => router.navigate(ROUTES.listing({ sort: 'popular' }))}
+              />
+            </Reveal>
           </View>
         ) : null}
 
@@ -226,7 +246,7 @@ export default function HomeScreen() {
                           <React.Fragment key={p.id}>
                             {i > 0 ? <Icon name="plus" size={16} color="inkSubtle" /> : null}
                             <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
-                              <ProduceArt art={p.art} tint={p.tint} style={{ width: '100%', aspectRatio: 1 }} />
+                              <ProduceArt art={p.art} tint={p.tint} image={p.images?.[0]} style={{ width: '100%', aspectRatio: 1 }} />
                               <Text variant="caption" numberOfLines={1} style={{ marginTop: space.s0_5 + space.s0_5 / 2, fontFamily: FONT_FAMILY['600'] }}>{p.name}</Text>
                               <Text variant="caption" color="inkMuted" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>{`${formatINR(p.price)}/${unitLabel(p)}`}</Text>
                             </View>

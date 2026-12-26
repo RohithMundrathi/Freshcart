@@ -2,6 +2,7 @@ import { z } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
 import { packLabel, variantGroup } from '../admin-products/handler.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 const paise = (what: string) => z.number({ invalid_type_error: `Enter the ${what} in rupees.` }).int(`Enter the ${what} in whole rupees.`);
 
@@ -22,6 +23,7 @@ const schema = z.object({
 export const handler = handle({
   schema,
   roles: ['admin'],
+  staff: STAFF.products,
   run: async ({ admin, body }) => {
     const { data: p } = await admin.from('products').select('id, name, price_paise, mrp_paise, stock').eq('id', body.product_id).maybeSingle();
     if (!p) throw new HttpError(404, 'PRODUCT_NOT_FOUND', 'We couldn’t find that product.');

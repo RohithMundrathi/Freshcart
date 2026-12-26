@@ -57,6 +57,8 @@ export function handle<S extends ZodTypeAny>(opts: {
   schema: S;
   /** Roles allowed to call it; default is any signed-in person. */
   roles?: Role[];
+  /** Staff roles (app_role) allowed when the caller is an admin; see `STAFF`. Riders and customers are not affected. */
+  staff?: readonly string[];
   run: (ctx: Ctx<S>) => Promise<unknown>;
 }): Handler {
   return async (req, overrides) => {
@@ -66,6 +68,7 @@ export function handle<S extends ZodTypeAny>(opts: {
       if (req.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'Use POST for this request.');
       const user = await deps.verifyJwt(req);
       if (opts.roles && !opts.roles.includes(user.role)) throw new HttpError(403, 'FORBIDDEN', 'You don’t have access to do that.');
+      if (opts.staff && user.role === 'admin' && !opts.staff.includes(user.staffRole ?? 'super_admin')) throw new HttpError(403, 'FORBIDDEN', 'Your role can’t do that.');
       const body = validate(await req.json().catch(() => ({})), opts.schema);
       const out = await opts.run({ req, body, user, admin: deps.admin(), db: deps.userDb(user.token), deps });
       return out instanceof Response ? out : json(out);

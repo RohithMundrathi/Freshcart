@@ -5,8 +5,10 @@ import type { ComponentType } from 'react';
 import { CustomersView } from '@/features/customers/components/CustomersView';
 import { DashboardView } from '@/features/dashboard/components/DashboardView';
 import { DeliveryView } from '@/features/delivery/components/DeliveryView';
+import { InsightsView } from '@/features/insights/components/InsightsView';
 import { InventoryView } from '@/features/inventory/components/InventoryView';
 import { OffersView } from '@/features/offers/components/OffersView';
+import { OperationsView } from '@/features/operations/components/OperationsView';
 import { OrdersView } from '@/features/orders/components/OrdersView';
 import { ProductsView } from '@/features/products/components/ProductsView';
 import { RefundsView } from '@/features/refunds/components/RefundsView';
@@ -19,7 +21,7 @@ import { canOpen } from '@/lib/rbac';
 import { useRole } from '@/ui/admin/RoleProvider';
 
 const VIEWS: Record<SectionKey, ComponentType> = {
-  dashboard: DashboardView, reports: ReportsView, orders: OrdersView, riders: RidersView, refunds: RefundsView, support: SupportView,
+  dashboard: DashboardView, reports: ReportsView, insights: InsightsView, orders: OrdersView, riders: RidersView, refunds: RefundsView, operations: OperationsView, support: SupportView,
   products: ProductsView, inventory: InventoryView, customers: CustomersView, offers: OffersView, delivery: DeliveryView, team: TeamView,
 };
 

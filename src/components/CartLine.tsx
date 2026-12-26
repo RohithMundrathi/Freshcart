@@ -31,7 +31,7 @@ export function CartLine({ product: p, qty, onQtyChange, onOpen, packs, onPack, 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s1_5, paddingVertical: space.s1 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${p.name}`} onPress={() => onOpen(p)}>
-        <ProduceArt art={p.art} tint={p.tint} style={{ width: SPEC.art, height: SPEC.art, borderRadius: radius.md }} />
+        <ProduceArt art={p.art} tint={p.tint} image={p.images?.[0]} style={{ width: SPEC.art, height: SPEC.art, borderRadius: radius.md }} />
       </Pressable>
       <View style={{ flex: 1, minWidth: 0, gap: space.s0_5 }}>
         <Text variant="label" numberOfLines={2}>{p.name}</Text>

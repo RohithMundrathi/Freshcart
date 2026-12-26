@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
+import { MAX_LINE_QTY } from '../models/product';
 import { FONT_FAMILY, useTheme } from '../theme';
 import { Icon } from './Icon';
 import { Text } from './Text';
@@ -21,7 +22,7 @@ export interface QuantityStepperProps {
 }
 
 /** − value + control. At 1 (with `min` 0) the minus becomes a trash icon: one more tap removes the line. */
-export function QuantityStepper({ value, onChange, min = 0, max = 20, size = 'md', variant = 'solid', label = 'Quantity' }: QuantityStepperProps) {
+export function QuantityStepper({ value, onChange, min = 0, max = MAX_LINE_QTY, size = 'md', variant = 'solid', label = 'Quantity' }: QuantityStepperProps) {
   const { colors, radius, size: dim } = useTheme();
   const lg = size === 'lg';
   const outline = variant === 'outline';

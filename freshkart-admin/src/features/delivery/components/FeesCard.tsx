@@ -15,6 +15,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { inr } from '@/lib/format';
 import { useToast } from '@/ui/admin/Providers';
 import { useSetFees, type Fees } from '../mutations';
+import { CardTitle } from '@/ui/admin/CardTitle';
 
 // Same limits (in rupees) as the update-fees Edge Function.
 const FIELDS = [
@@ -48,7 +49,7 @@ export function FeesCard({ fees, canEdit }: { fees: Fees; canEdit: boolean }) {
       {/* Astryx has no Form component: the native <form> owns submit (same as the signup credit card). */}
       <form onSubmit={submit} noValidate aria-label="Fees">
         <VStack gap={1.5}>
-          <HStack gap={1} vAlign="center"><Icon icon={BanknotesIcon} /><Heading level={2}>Fees</Heading></HStack>
+          <CardTitle icon={BanknotesIcon}>Fees</CardTitle>
           <Text type="supporting">
             Now: {inr(fees.delivery_fee_paise)} delivery, free above {inr(fees.free_above_paise)}, {fees.handling_fee_paise ? `${inr(fees.handling_fee_paise)} platform fee` : 'no platform fee'}, {inr(fees.rain_fee_paise)} rain fee.
           </Text>

@@ -37,7 +37,7 @@ Deno.test('an unwatched order is checkpointed but not broadcast, and the rider i
   const { fetch, requests } = fakeFetch({});
   const res = await handler(post(loc), testDeps(db, { role: 'rider', fetch }));
   assertEquals(await res.json(), { ok: true, watched: false, arrived: false, nextMs: 20_000 });
-  assertEquals(rpcCalls.map((c) => c.name), ['update_rider_checkpoint']);
+  assertEquals(rpcCalls.map((c) => c.name), ['take_rate_token', 'update_rider_checkpoint']);
   assertEquals(requests.length, 0);
 });
 
@@ -82,4 +82,12 @@ Deno.test('rider-location refuses a rider account with no rider profile', async 
   const t = tables();
   t.riders = [];
   assertEquals((await handler(post(loc), testDeps(fakeDb(t).db, { role: 'rider' }))).status, 403);
+});
+
+Deno.test('fixes past the per-order limit are dropped: nothing saved, nothing broadcast', async () => {
+  const { db, rpcCalls } = fakeDb(tables({}, WATCHED), { ...checkpointRpc(), take_rate_token: () => false });
+  const { fetch, requests } = fakeFetch({});
+  const res = await handler(post(loc), testDeps(db, { role: 'rider', fetch }));
+  assertEquals(await res.json(), { ok: true, watched: false, arrived: false, nextMs: 20_000, dropped: true });
+  assertEquals([rpcCalls.map((c) => c.name), requests.length], [['take_rate_token'], 0]);
 });

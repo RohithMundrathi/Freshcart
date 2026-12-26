@@ -28,6 +28,7 @@ import { PageHeader } from '@/ui/admin/PageHeader';
 import { StatusBadge, type Tone } from '@/ui/admin/StatusBadge';
 import { useUpdateProduct } from '../mutations';
 import { useStock, type StockRow } from '../queries';
+import { CardTitle } from '@/ui/admin/CardTitle';
 
 const whole = (what: string) => z.coerce.number({ error: `Enter the ${what}.` }).int(`Enter the ${what} as a whole number.`);
 const adjustSchema = z.object({
@@ -145,7 +146,7 @@ export function InventoryView() {
         <StackItem size="fill"><Card padding={0}>
           <VStack gap={0}>
             <HStack gap={1} padding={2} vAlign="center" hAlign="between" wrap="wrap">
-              <Heading level={2}>Stock levels</Heading>
+              <CardTitle icon={ArchiveBoxIcon}>Stock levels</CardTitle>
               <SegmentedControl label="Filter stock" value={filter} onChange={(v) => setFilter(v as Filter)}>
                 <SegmentedControlItem value="all" label="All" />
                 <SegmentedControlItem value="low" label="Low and out" />

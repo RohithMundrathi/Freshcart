@@ -6,6 +6,11 @@ export const TRACKING = {
   skeletons: 3,
   empty: { title: 'Order not found', message: 'We couldn’t find this order. Check your orders list instead.', action: 'View orders' },
   mapLabel: 'Live map showing delivery partner approaching your address',
+  mapOpen: 'Open the full map',
+  mapTitle: 'Live map',
+  mapClose: 'Close the map',
+  openInGoogleMaps: 'Open in Google Maps',
+  googleMapsFailed: 'Couldn’t open Google Maps.',
   mapCaption: 'Live · updated just now',
   /** Map badge once the order is delivered: nothing is live any more. */
   mapDelivered: 'Delivered',

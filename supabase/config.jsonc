@@ -231,7 +231,7 @@
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
       "email_sent": 2,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
-      "sms_sent": 30,
+      "sms_sent": 150,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
       "anonymous_users": 30,
       // Number of sessions that can be refreshed in a 5 minute interval per IP address.
@@ -244,11 +244,15 @@
       "web3": 30
     },
 
-    // Configure one of the supported captcha providers: `hcaptcha`, `turnstile`.
+    // Phone OTP is the one anonymous, billed route (a WhatsApp send per request), and sms_sent above is a project-wide
+    // hourly cap (150 is a launch default: about 10x a 15-orders-an-hour shop's logins; raise it from real numbers), so without a
+    // captcha one caller can use it up and block everyone's login. The app already sends the token (set
+    // EXPO_PUBLIC_TURNSTILE_SITE_KEY). On the hosted project turn it on in Authentication > Attack protection with the
+    // Turnstile secret; this block is the local equivalent. Keep the secret out of git.
     // "captcha": {
     //   "enabled": true,
-    //   "provider": "hcaptcha",
-    //   "secret": ""
+    //   "provider": "turnstile",
+    //   "secret": "env(CAPTCHA_SECRET)"
     // },
 
     "email": {
@@ -259,7 +263,7 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -315,10 +319,11 @@
       // Local dev: these numbers skip the SMS provider and always accept this code.
       // Keys are the phone number with country code and without the + prefix.
       // Remove before `supabase config push` (hosted projects keep test numbers for 10 years).
-      "test_otp": {
-        "919000000001": "123456",
-        "919000000002": "123456"
-      },
+      // Left commented out so a config push can't ship fixed codes. Uncomment for local dev only.
+      // "test_otp": {
+      //   "919000000001": "123456",
+      //   "919000000002": "123456"
+      // },
 
       // No SMS provider: the Send SMS hook below delivers every code on WhatsApp.
     },
@@ -456,7 +461,7 @@
     }
   },
 
-  // These two authenticate themselves (webhook signature / shared secret), so the gateway must not demand a JWT.
+  // These five authenticate themselves (webhook signature, Standard Webhooks hook signature, or shared secret), so the gateway must not demand a JWT.
   "functions": {
     "payment-sweep": { "verify_jwt": false },
     "razorpay-webhook": { "verify_jwt": false },

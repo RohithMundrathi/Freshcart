@@ -16,6 +16,8 @@ const schema = z.object({
 
 /** How soon the rider should send the next fix. Watched orders are live; the rest only need a heartbeat. */
 const NEXT_MS = { watched: 4_000, idle: 20_000 } as const;
+/** Fixes accepted per order per minute: twice the watched rate, so a slow network that bunches fixes is never cut off. */
+export const FIXES_PER_MINUTE = 2 * (60_000 / NEXT_MS.watched);
 
 /**
  * A rider reports their position for the order they are delivering. The server steers the cost:
@@ -38,6 +40,11 @@ export const handler = handle({
     }
 
     const now = deps.now();
+    // nextMs is only advice to the app: a modified app could ignore it. Past the limit a fix is dropped (no write, no
+    // broadcast) and the app is told to slow down. A failed counter also drops it.
+    const { data: allowed, error: limitError } = await admin.rpc('take_rate_token', { p_key: `rider-loc:${order.id}`, p_max: FIXES_PER_MINUTE, p_window_sec: 60 });
+    if (limitError || allowed === false) return { ok: true, watched: false, arrived: false, nextMs: NEXT_MS.idle, dropped: true };
+
     const { data: watch } = await admin.from('order_watch').select('watched_until').eq('order_id', order.id).maybeSingle();
     const watched = !!watch && Date.parse(watch.watched_until) > now.getTime();
 

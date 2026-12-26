@@ -23,8 +23,9 @@ import { useCouponAction } from '../mutations';
 import { couponStatus, useCoupons, type CouponRow, type CouponStatus } from '../queries';
 import { CouponForm } from './CouponForm';
 import { SignupCreditCard } from './SignupCreditCard';
-import { ReceiptPercentIcon, TicketIcon } from '@heroicons/react/24/outline';
+import { MegaphoneIcon, ReceiptPercentIcon, TicketIcon } from '@heroicons/react/24/outline';
 import { KpiTile } from '@/ui/admin/KpiTile';
+import { CardTitle } from '@/ui/admin/CardTitle';
 
 // pct values are percent, flat values are paise, delivery coupons carry no value.
 const offer = (c: CouponRow) => {
@@ -78,7 +79,7 @@ export function OffersView() {
         <KpiTile loading={isPending} icon={ReceiptPercentIcon} label="Redemptions" value={data ? data.redemptions.toLocaleString('en-IN') : '–'} hint="On orders that were not cancelled" />
       </Grid>
       <VStack gap={1} as="section">
-        <Heading level={2}>Coupons</Heading>
+        <CardTitle icon={TicketIcon} description="Create, edit and pause the codes customers apply at checkout.">Coupons</CardTitle>
         <DataTable label="Coupons" minColumns={6} columns={columns} data={data?.coupons ?? []} getRowId={(c) => c.code} loading={isPending} error={error ? 'Check your connection and try again.' : null}
           onRetry={() => refetch()} emptyTitle="No coupons yet" emptyMessage={canEdit ? 'Create one with New coupon.' : 'Coupons will show up here once they exist.'} />
         <Text type="supporting">Used counts redemptions on orders that were not cancelled. Paused coupons are hidden from customers; coupons can’t be deleted once created.</Text>
@@ -87,7 +88,7 @@ export function OffersView() {
         <SignupCreditCard />
         <Card>
           <VStack gap={1.5}>
-            <Heading level={2}>Home banner</Heading>
+            <CardTitle icon={MegaphoneIcon} tone="neutral">Home banner</CardTitle>
             <Grid columns={{ minWidth: 200, max: 2 }} gap={1.5}><DisabledField label="Headline" value="" /><DisabledField label="Offer line" value="" /></Grid>
             <NotConnectedNote what="The home banner" />
           </VStack>

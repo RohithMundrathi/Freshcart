@@ -14,9 +14,10 @@ export interface Call { op: string; table: string; payload?: unknown; filters: [
  */
 export function fakeDb(
   tables: Record<string, Row[]> = {},
-  rpcs: Record<string, (args: Row) => unknown> = {},
+  rpcsIn: Record<string, (args: Row) => unknown> = {},
   storage: { signedUrl?: string; uploads?: string[] } = {},
 ) {
+  const rpcs = { take_rate_token: () => true, ...rpcsIn }; // rate limits never trip unless a test says so
   const calls: Call[] = [];
   const rpcCalls: { name: string; args: Row }[] = [];
 
@@ -86,8 +87,8 @@ export const USER_ID = '11111111-1111-4111-8111-111111111111';
 export const ORDER_ID = '22222222-2222-4222-8222-222222222222';
 
 /** Deps for a handler test: a fixed caller (or `null` for a failed JWT) and the given database. */
-export function testDeps(db: Db, opts: { role?: Role; fetch?: typeof fetch; now?: Date; userId?: string } = {}): Partial<Deps> {
-  const user: AuthedUser = { id: opts.userId ?? USER_ID, role: opts.role ?? 'user', token: 'test-token' };
+export function testDeps(db: Db, opts: { role?: Role; staffRole?: string; fetch?: typeof fetch; now?: Date; userId?: string } = {}): Partial<Deps> {
+  const user: AuthedUser = { id: opts.userId ?? USER_ID, role: opts.role ?? 'user', token: 'test-token', ...(opts.role === 'admin' ? { staffRole: opts.staffRole ?? 'super_admin' } : {}) };
   return {
     verifyJwt: () => Promise.resolve(user),
     admin: () => db,

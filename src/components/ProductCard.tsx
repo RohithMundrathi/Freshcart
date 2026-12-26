@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
-import { discountPct, stockState, stockText, unitLabel } from '../models/product';
+import { discountPct, MAX_LINE_QTY, packLabel, stockState, stockText } from '../models/product';
 import type { Product } from '../models/types';
 import { FONT_FAMILY, useTheme } from '../theme';
 import { AddButton } from './AddButton';
@@ -48,7 +48,7 @@ export function ProductCard({ product: p, qty = 0, wished, onOpen, onWish, onQty
       ]}
     >
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${p.name}`} onPress={() => onOpen?.(p)} style={{ opacity: out ? 0.55 : 1 }}>
-        <ProduceArt art={p.art} tint={p.tint} style={{ width: '100%', aspectRatio: MEDIA_ASPECT, borderRadius: radius.md }} />
+        <ProduceArt art={p.art} tint={p.tint} image={p.images?.[0]} style={{ width: '100%', aspectRatio: MEDIA_ASPECT, borderRadius: radius.md }} />
         <View style={{ position: 'absolute', top: space.s1, left: space.s1, gap: space.s0_5, alignItems: 'flex-start' }}>
           {off > 0 ? <DiscountBadge percent={off} size="sm" /> : null}
           {p.organic ? <OrganicBadge size="sm" /> : p.fresh ? <OrganicBadge kind="fresh" size="sm" /> : null}
@@ -80,17 +80,17 @@ export function ProductCard({ product: p, qty = 0, wished, onOpen, onWish, onQty
             variant="caption" numberOfLines={1} color={stock === 'low' ? 'accentInk' : out ? 'errorInk' : 'inkMuted'}
             style={[{ flexShrink: 1 }, stock !== 'in' && { fontFamily: FONT_FAMILY['600'] }]}
           >
-            {stock === 'in' ? unitLabel(p) : stockText(p)}
+            {stock === 'in' ? packLabel(p) : stockText(p)}
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.s0_5 + space.s0_5 / 2, marginTop: space.s0_5, minHeight: size.controlHSm }}>
           {/* No "/unit" here: at 360px a grid card is 158px wide and "₹60/dozen" plus Add or the stepper does not fit. The unit is in the meta row above. */}
           <PriceTag price={p.price} mrp={p.mrp} stacked />
           {qty > 0 ? (
-            <QuantityStepper value={qty} onChange={(v) => onQtyChange?.(p, v)} max={Math.max(1, p.stock)} label={`${p.name} quantity`} />
+            <QuantityStepper value={qty} onChange={(v) => onQtyChange?.(p, v)} max={Math.max(1, Math.min(p.stock, MAX_LINE_QTY))} label={`${p.name} quantity`} />
           ) : (
             <AddButton
-              label={out ? 'Sold out' : 'Add'} icon="plus" disabled={out} accessibilityLabel={`Add ${p.name} to cart`}
+              label={out ? 'Sold out' : undefined} icon="plus" tone="info" disabled={out} accessibilityLabel={`Add ${packLabel(p)} ${p.name} to cart`}
               onPress={() => onQtyChange?.(p, 1)}
             />
           )}

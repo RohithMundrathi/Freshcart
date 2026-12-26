@@ -28,7 +28,7 @@ export const DETAILS = {
   addToCart: 'Add to Cart',
   update: 'Update',
   buyNow: 'Buy Now',
-  slideNames: { closeUp: (n: string) => `${n}, close-up`, crate: 'Packed fresh in a FreshKart crate' },
+  slideNames: { closeUp: (n: string) => `${n}, close-up`, photo: (n: string, i: number) => `${n}, photo ${i}`, crate: 'Packed fresh in a FreshKart crate' },
   shareFailed: 'Couldn’t open the share sheet',
   cartUpdated: (qty: number, name: string) => `Cart updated · ${qty} × ${name}`,
   share: (p: Product, eta: string) => ({ title: p.name, message: `${p.name} on FreshKart: fresh, delivered ${/^(Opens|Tomorrow)/.test(eta) ? 'to your door' : `in ${eta.replace(' · Rain', '')}`}. https://freshkart.app/p/${p.id}` }),

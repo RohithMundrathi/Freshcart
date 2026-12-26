@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddButton } from '../components/AddButton';
 import { AppBar } from '../components/AppBar';
 import { Button } from '../components/Button';
+import { SwipeToDelete } from '../components/SwipeToDelete';
 import { EmptyState } from '../components/EmptyState';
 import { IconButton } from '../components/IconButton';
 import { ProductRow } from '../components/ProductRow';
@@ -71,8 +72,9 @@ export default function WishlistScreen() {
               const qty = cart.qty(p.id);
               const stock = stockState(p);
               return (
+                <SwipeToDelete key={p.id} label={p.name} onDelete={() => wish.remove(p.id)}>
                 <ProductRow
-                  key={p.id} product={p} onOpen={open} qty={qty || undefined}
+                  product={p} onOpen={open} qty={qty || undefined}
                   onQtyChange={(_, v) => cart.set(p.id, v)}
                   meta={(
                     <View style={{ marginTop: -space.s1, marginRight: -space.s1 }}>
@@ -91,6 +93,7 @@ export default function WishlistScreen() {
                     ) : null}
                   </View>
                 </ProductRow>
+                </SwipeToDelete>
               );
             })}
           </View>

@@ -1,6 +1,7 @@
 import { z } from '../_shared/deps.ts';
 import { HttpError, unwrap } from '../_shared/errors.ts';
 import { handle } from '../_shared/http.ts';
+import { STAFF } from '../_shared/staff.ts';
 
 const schema = z.object({
   order_id: z.string({ required_error: 'Missing order.' }).uuid('Missing order.'),
@@ -17,6 +18,7 @@ const NEXT: Record<string, string> = { placed: 'confirmed', confirmed: 'packed',
 export const handler = handle({
   schema,
   roles: ['admin', 'rider'],
+  staff: STAFF.orders,
   run: async ({ admin, user, body }) => {
     const { data: order } = await admin.from('orders')
       .select('id, public_id, status, payment_status, payment_method, rider_id').eq('id', body.order_id).maybeSingle();

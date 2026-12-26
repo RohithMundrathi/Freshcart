@@ -21,6 +21,7 @@ import { KpiTile } from '@/ui/admin/KpiTile';
 import { NOT_CONNECTED, NotConnectedNote } from '@/ui/admin/NotConnected';
 import { PageHeader } from '@/ui/admin/PageHeader';
 import { ORDER_CAP, RANGES, useReport, type RangeValue } from '../queries';
+import { CardTitle } from '@/ui/admin/CardTitle';
 
 const SCHEDULES = [
   ['Daily summary', 'Emailed every night'],
@@ -60,7 +61,7 @@ export function ReportsView() {
 
           <Card>
             <VStack gap={2}>
-              <Heading level={2}>{chartTitle}</Heading>
+              <CardTitle icon={ChartBarIcon}>{chartTitle}</CardTitle>
               {isPending ? <Skeleton height={160} />
                 : !data.orders ? <EmptyState title="No orders in this range" description="Pick a longer range to see revenue." />
                 : <BarChart label={chartTitle} data={data.buckets} format={inr} />}

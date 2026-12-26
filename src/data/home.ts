@@ -13,6 +13,12 @@ export const HOME = {
   greeting: (hour: number) => (hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening'),
   tagline: { normal: 'What’s cooking today?', rain: 'Rainy day? We’ll bring the veggies to you.', closed: 'Plan tomorrow’s basket tonight.' },
   trending: ['Tomato', 'Spinach', 'Broccoli'],
+  wallet: (amount: string | null) => (amount ? `FreshKart wallet, ${amount}. Open your profile` : 'FreshKart wallet. Open your profile'),
+  firstOrder: {
+    title: (amount: string) => `${amount} off your first order`,
+    message: 'It’s in your FreshKart wallet and comes off at checkout.',
+    action: 'Order now',
+  },
   promo: { badge: 'Today only', title: 'Farm Fresh Vegetables', lead: 'Up to', offer: '30% OFF', action: 'Shop Now' },
   recommended: [
     { value: 'best', label: 'Best Sellers' },

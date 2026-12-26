@@ -34,7 +34,7 @@ export function ProductRow({ product: p, qty, onQtyChange, onOpen, meta, childre
       }}
     >
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${p.name}`} onPress={() => onOpen?.(p)}>
-        <ProduceArt art={p.art} tint={p.tint} style={{ width: SPEC.art, height: SPEC.art, borderRadius: radius.md }} />
+        <ProduceArt art={p.art} tint={p.tint} image={p.images?.[0]} style={{ width: SPEC.art, height: SPEC.art, borderRadius: radius.md }} />
       </Pressable>
       <View style={{ flex: 1, minWidth: 0, gap: space.s0_5 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.s1 }}>

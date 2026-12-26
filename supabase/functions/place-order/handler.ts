@@ -2,6 +2,7 @@ import { z } from '../_shared/deps.ts';
 import { HttpError, unwrap } from '../_shared/errors.ts';
 import { handle, type Deps } from '../_shared/http.ts';
 import { loadQuote, loadSlotDays, requireNonEmpty } from '../_shared/loaders.ts';
+import { couponGuessLimit, rateLimit } from '../_shared/rate.ts';
 import { createRazorpayOrder, razorpayKeyId } from '../_shared/razorpay.ts';
 import { INSTANT_ID, instantOption, istNow } from '../_shared/slots.ts';
 import type { Db } from '../_shared/supabase.ts';
@@ -18,6 +19,15 @@ const schema = z.object({
   // Optional so app versions that don't send it keep working.
   expected_total_paise: z.number().int().nonnegative().optional(),
 });
+
+/**
+ * Orders one customer may have in progress at once (placed, confirmed, packed or on the way). COD orders never expire, so
+ * without a cap one account could hold stock and slot capacity for everyone else.
+ */
+export const MAX_OPEN_ORDERS = 3;
+const OPEN_STATUSES = ['placed', 'confirmed', 'packed', 'out_for_delivery'];
+/** New checkouts per customer: far above real use, low enough that a script can't book every slot. */
+const PLACE_LIMIT = { max: 10, windowSec: 600 } as const;
 
 const SLOT_MESSAGE = {
   passed: 'That slot has passed. Pick a later slot.',
@@ -93,6 +103,13 @@ export const handler = handle({
       }
     }
 
+    // After the retry check: a retry of an order that worked is never limited.
+    await rateLimit(admin, `place-order:${user.id}`, PLACE_LIMIT.max, PLACE_LIMIT.windowSec);
+    const { count: open } = await admin.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', user.id).in('status', OPEN_STATUSES);
+    if ((open ?? 0) >= MAX_OPEN_ORDERS) {
+      throw new HttpError(409, 'TOO_MANY_OPEN_ORDERS', `You already have ${MAX_OPEN_ORDERS} orders on the way. Wait for one to be delivered, or cancel one, to place another.`);
+    }
+
     const slots = await loadSlotDays(admin, now);
     // Instant: re-checked here (the admin may have switched it off, or the shop closed, since the slots were shown).
     const instant = body.slot_id === INSTANT_ID ? instantOption(slots.status, now) : null;
@@ -107,6 +124,7 @@ export const handler = handle({
     const { quote, cart } = await loadQuote(admin, user.id, body.coupon_code, now);
     requireNonEmpty(cart);
     if (quote.warnings[0]) throw new HttpError(409, 'CART_UNAVAILABLE', quote.warnings[0].message);
+    if (quote.coupon_error?.code === 'COUPON_INVALID') await couponGuessLimit(admin, user.id);
     if (quote.coupon_error) throw new HttpError(400, quote.coupon_error.code, quote.coupon_error.message);
     // A cart left open (or in the background) shows old prices or fees: charge only what the customer saw.
     if (body.expected_total_paise !== undefined && body.expected_total_paise !== quote.total_paise) {

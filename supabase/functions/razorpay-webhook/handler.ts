@@ -50,7 +50,7 @@ export const handler = handleRaw(async (req, raw, deps) => {
       // Razorpay re-delivers and reorders events: a repeat must not refund twice or turn 'refunded' back into 'refund_pending'.
       if (order.payment_status === 'refund_pending' || order.payment_status === 'refunded') return { ok: true, ignored: 'already_refunding' };
       // Money arrived for an order that was already cancelled (e.g. payment.failed raced a retry): give it back.
-      await admin.from('orders').update({ razorpay_payment_id: pay.id, payment_status: 'refund_pending' }).eq('id', order.id);
+      await admin.from('orders').update({ razorpay_payment_id: pay.id, payment_status: 'refund_pending' }).eq('id', order.id).neq('payment_status', 'refunded'); // a late replay must not reopen a settled refund
       try {
         const rf = await refundPayment(deps.fetch, pay.id, pay.amount, { reason: 'order_cancelled' }, `o:${order.id}`);
         await admin.from('orders').update({ razorpay_refund_id: rf.id }).eq('id', order.id);

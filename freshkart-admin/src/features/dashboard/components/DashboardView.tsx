@@ -37,6 +37,7 @@ import { PageHeader } from '@/ui/admin/PageHeader';
 import { useToast } from '@/ui/admin/Providers';
 import { StatusBadge } from '@/ui/admin/StatusBadge';
 import { LOW_STOCK, useDashboard } from '../queries';
+import { CardTitle } from '@/ui/admin/CardTitle';
 
 const MODES: { value: ServiceMode; label: string }[] = [{ value: 'normal', label: 'Normal' }, { value: 'rain', label: 'Rain mode' }, { value: 'closed', label: 'Closed' }];
 const PIPELINE = [['placed', 'Placed'], ['confirmed', 'Confirmed'], ['packed', 'Packed'], ['out_for_delivery', 'Out for delivery'], ['delivered', 'Delivered today'], ['cancelled', 'Cancelled']] as const;
@@ -79,6 +80,8 @@ export function DashboardView() {
   const [pick, setPick] = useState<ServiceMode | null>(null);
   const role = useRole();
   const seesOrders = useCan('orders', 'view');
+  // RLS lets a role read only its own areas (staff_can in 20261226110000_staff_role_rls.sql): tiles for the rest would show zeros, so they are left out.
+  const seesChats = canOpen(role, 'support');
   // Shell already runs useNavStatus (and owns its realtime channel); read the same cache here without a second subscription.
   const nav = useQuery<NavStatus>({ queryKey: ['nav-status'], enabled: false });
   // Same query as the Orders page (shared cache): the open orders staff still have to move, oldest first.
@@ -111,21 +114,21 @@ export function DashboardView() {
       {mode === 'closed' && <Banner status="warning" title="Store is closed to same-day orders" description={service.data?.message ?? 'Customers can only pre-order for another day.'} />}
 
       <Grid columns={{ minWidth: 150, max: 4 }} gap={2}>
-        <KpiTile loading={isPending} icon={CurrencyRupeeIcon} label="Revenue today" value={inr(data?.today.revenue ?? 0)} hint={`Avg order ${aov}`} link={canOpen(role, 'reports') ? ['/reports/', 'Reports'] : undefined} />
-        <KpiTile loading={isPending} icon={CubeIcon} label="Orders today" value={String(data?.today.orders ?? 0)} hint={`${data?.pipeline.out_for_delivery ?? 0} out for delivery`} link={seesOrders ? ['/orders/', 'Open orders'] : undefined} />
-        <KpiTile loading={nav.isPending} icon={ChatBubbleLeftRightIcon} label="Waiting for support" value={nav.data ? String(nav.data.waitingChats) : DASH}
-          tone={nav.data?.waitingChats ? 'warning' : 'accent'} hint={nav.data?.waitingChats ? 'Customers waiting for a person' : 'Nobody is waiting'} link={canOpen(role, 'support') ? ['/support/', 'Open inbox'] : undefined} />
+        {seesOrders && <KpiTile loading={isPending} icon={CurrencyRupeeIcon} label="Revenue today" value={inr(data?.today.revenue ?? 0)} hint={`Avg order ${aov}`} link={canOpen(role, 'reports') ? ['/reports/', 'Reports'] : undefined} />}
+        {seesOrders && <KpiTile loading={isPending} icon={CubeIcon} label="Orders today" value={String(data?.today.orders ?? 0)} hint={`${data?.pipeline.out_for_delivery ?? 0} out for delivery`} link={['/orders/', 'Open orders']} />}
+        {seesChats && <KpiTile loading={nav.isPending} icon={ChatBubbleLeftRightIcon} label="Waiting for support" value={nav.data ? String(nav.data.waitingChats) : DASH}
+          tone={nav.data?.waitingChats ? 'warning' : 'accent'} hint={nav.data?.waitingChats ? 'Customers waiting for a person' : 'Nobody is waiting'} link={['/support/', 'Open inbox']} />}
         <KpiTile loading={isPending} icon={Squares2X2Icon} label="Low stock" value={`${data?.lowStock ?? 0} items`} tone={data?.lowStock ? 'warning' : 'accent'}
           hint={`Under ${LOW_STOCK} left`} link={canOpen(role, 'inventory') ? ['/inventory/', 'Manage stock'] : undefined} />
       </Grid>
 
-      <Grid columns={{ minWidth: 320, max: 2 }} gap={2}>
+      {seesOrders && <Grid columns={{ minWidth: 320, max: 2 }} gap={2}>
         <Card>
           <VStack gap={2}>
-            <HStack gap={1} vAlign="center" hAlign="between" wrap="wrap">
-              <Heading level={2}>Revenue, last 14 days</Heading>
-              {data && <Text type="supporting">{inr(data.total)} total · <Text type="inherit" weight="semibold" color="accent">{change == null ? DASH : `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}</Text> vs previous 14 days</Text>}
-            </HStack>
+            <CardTitle icon={CurrencyRupeeIcon}
+              description={data ? <>{inr(data.total)} total · <Text type="inherit" weight="semibold" color="accent">{change == null ? DASH : `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}</Text> vs previous 14 days</> : undefined}>
+              Revenue, last 14 days
+            </CardTitle>
             {isPending ? <Skeleton height={180} />
               : data.total === 0 ? <EmptyState title="No orders in the last 14 days" description="Revenue shows here once customers order." />
               : <BarChart label="Revenue per day, last 14 days" data={data.days.map((d) => ({ label: d.label, value: d.revenue }))} format={inr} />}
@@ -155,7 +158,7 @@ export function DashboardView() {
             ))}
           </Panel>
         )}
-      </Grid>
+      </Grid>}
 
       <Grid columns={{ minWidth: 280, max: 3 }} gap={2}>
         <Panel title="Low stock" link={['/inventory/', 'Manage stock']}>
@@ -165,14 +168,14 @@ export function DashboardView() {
                 <ListItem key={p.id} label={p.name} endContent={<StatusBadge tone={p.stock === 0 ? 'danger' : 'warning'}>{`${p.stock} ${p.unit}`}</StatusBadge>} />
               ))}</List>}
         </Panel>
-        <Panel title="Top sellers today" link={['/reports/', 'Full report']}>
+        {seesOrders && <Panel title="Top sellers today" link={['/reports/', 'Full report']}>
           {isPending ? <Lines count={3} /> : data.topSellers.length === 0
             ? <EmptyState title="No sales yet today" description="Best sellers show here after the first order." />
             : <List hasDividers edge="flush">{data.topSellers.map((s) => (
                 <ListItem key={s.name} label={s.name}
                   endContent={<HStack gap={1.5}><Text type="supporting" hasTabularNumbers>{`${s.qty} sold`}</Text><Text hasTabularNumbers>{inr(s.revenue)}</Text></HStack>} />
               ))}</List>}
-        </Panel>
+        </Panel>}
         {seesOrders && (
           <Panel title="Today's pipeline" link={['/orders/', 'Open board']}>
             {isPending ? <Lines count={6} /> : PIPELINE.map(([key, label]) => (
@@ -190,13 +193,13 @@ export function DashboardView() {
             ))}
           </Grid>
         </Panel>
-        <Panel title="Riders" link={['/riders/', 'View all']}>
+        {seesOrders && <Panel title="Riders" link={['/riders/', 'View all']}>
           {isPending ? <Lines count={3} /> : data.riders.length === 0
             ? <EmptyState title="No riders yet" description="Delivery partners show here once added." />
             : <List hasDividers edge="flush">{data.riders.map((r) => (
                 <ListItem key={r.id} label={r.name} description={`${r.vehicle ?? DASH} · ${r.deliveries} deliveries`} startContent={<Avatar name={r.name} tooltip={false} />} />
               ))}</List>}
-        </Panel>
+        </Panel>}
       </Grid>
 
       <AlertDialog isOpen={!!pick} onOpenChange={(open) => !open && setPick(null)} title={`Switch to ${pick} mode?`} isActionLoading={set.isPending}
